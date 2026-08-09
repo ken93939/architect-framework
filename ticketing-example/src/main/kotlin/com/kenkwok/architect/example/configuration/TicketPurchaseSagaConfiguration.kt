@@ -42,28 +42,34 @@ class TicketPurchaseSagaConfiguration {
 		}
 }
 
-private fun SagaActionContext.emitCommand(destination: String, type: String) = emit(destination, command(type))
+private fun SagaActionContext.emitCommand(
+	destination: String,
+	type: String,
+) = emit(destination, command(type))
 
-private fun SagaActionContext.command(type: String) = EventEnvelope(
-	eventType = type,
-	schemaVersion = 1,
-	aggregateId = sagaId.toString(),
-	aggregateVersion = 1,
-	producer = "ticketing-example",
-	correlationId = correlationId,
-	payload = SagaCommandAvro.encode(sagaId),
-)
-
-private object SagaCommandAvro {
-	private val schema = Schema.Parser().parse(
-		"""{"type":"record","name":"TicketSagaCommand","namespace":"com.kenkwok.ticketing.avro","fields":[{"name":"sagaId","type":"string"}]}""",
+private fun SagaActionContext.command(type: String) =
+	EventEnvelope(
+		eventType = type,
+		schemaVersion = 1,
+		aggregateId = sagaId.toString(),
+		aggregateVersion = 1,
+		producer = "ticketing-example",
+		correlationId = correlationId,
+		payload = SagaCommandAvro.encode(sagaId),
 	)
 
-	fun encode(sagaId: UUID): ByteArray = ByteArrayOutputStream().use { output ->
-		val record = GenericData.Record(schema).apply { put("sagaId", sagaId.toString()) }
-		val encoder = EncoderFactory.get().binaryEncoder(output, null)
-		GenericDatumWriter<GenericData.Record>(schema).write(record, encoder)
-		encoder.flush()
-		output.toByteArray()
-	}
+private object SagaCommandAvro {
+	private val schema =
+		Schema.Parser().parse(
+			"""{"type":"record","name":"TicketSagaCommand","namespace":"com.kenkwok.ticketing.avro","fields":[{"name":"sagaId","type":"string"}]}""",
+		)
+
+	fun encode(sagaId: UUID): ByteArray =
+		ByteArrayOutputStream().use { output ->
+			val record = GenericData.Record(schema).apply { put("sagaId", sagaId.toString()) }
+			val encoder = EncoderFactory.get().binaryEncoder(output, null)
+			GenericDatumWriter<GenericData.Record>(schema).write(record, encoder)
+			encoder.flush()
+			output.toByteArray()
+		}
 }

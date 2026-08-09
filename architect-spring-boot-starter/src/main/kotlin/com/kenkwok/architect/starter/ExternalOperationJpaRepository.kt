@@ -11,7 +11,10 @@ import java.time.Instant
 import java.util.UUID
 
 interface ExternalOperationJpaRepository : JpaRepository<ExternalOperationEntity, UUID> {
-	fun findByOperationTypeAndIdempotencyKey(operationType: String, idempotencyKey: String): ExternalOperationEntity?
+	fun findByOperationTypeAndIdempotencyKey(
+		operationType: String,
+		idempotencyKey: String,
+	): ExternalOperationEntity?
 
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
 	@QueryHints(QueryHint(name = "jakarta.persistence.lock.timeout", value = "-2"))
@@ -20,5 +23,10 @@ interface ExternalOperationJpaRepository : JpaRepository<ExternalOperationEntity
 			(o.status in :ready and o.nextAttemptAt <= :now)
 			or (o.status = :inFlight and o.leaseUntil < :now) order by o.createdAt""",
 	)
-	fun findClaimable(ready: Collection<ExternalStatus>, inFlight: ExternalStatus, now: Instant, page: Pageable): List<ExternalOperationEntity>
+	fun findClaimable(
+		ready: Collection<ExternalStatus>,
+		inFlight: ExternalStatus,
+		now: Instant,
+		page: Pageable,
+	): List<ExternalOperationEntity>
 }

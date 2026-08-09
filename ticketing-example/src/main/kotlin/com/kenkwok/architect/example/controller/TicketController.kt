@@ -33,17 +33,20 @@ class TicketController(
 	): ResponseEntity<ByteArray> {
 		val correlationId = correlationHeader?.let(UUID::fromString) ?: UUID.randomUUID()
 		val fingerprint = sha256("${request.customerId}\u001f${request.seatId}")
-		val result = idempotency.execute(idempotencyKey, fingerprint, Duration.ofHours(24)) {
-			val reservation = service.reserve(request, correlationId)
-			IdempotentResult(201, MediaType.APPLICATION_JSON_VALUE, objectMapper.writeValueAsBytes(reservation))
-		}
-		return ResponseEntity.status(result.statusCode)
+		val result =
+			idempotency.execute(idempotencyKey, fingerprint, Duration.ofHours(24)) {
+				val reservation = service.reserve(request, correlationId)
+				IdempotentResult(201, MediaType.APPLICATION_JSON_VALUE, objectMapper.writeValueAsBytes(reservation))
+			}
+		return ResponseEntity
+			.status(result.statusCode)
 			.header("X-Correlation-Id", correlationId.toString())
 			.contentType(MediaType.parseMediaType(result.contentType))
 			.body(result.body)
 	}
 
-	private fun sha256(value: String): String = HexFormat.of().formatHex(
-		MessageDigest.getInstance("SHA-256").digest(value.toByteArray(StandardCharsets.UTF_8)),
-	)
+	private fun sha256(value: String): String =
+		HexFormat.of().formatHex(
+			MessageDigest.getInstance("SHA-256").digest(value.toByteArray(StandardCharsets.UTF_8)),
+		)
 }

@@ -2,26 +2,27 @@ package com.kenkwok.architect.starter
 
 import com.kenkwok.architect.core.EventEnvelope
 import com.kenkwok.architect.core.MessageRejectedException
+import org.apache.avro.Schema
 import java.time.Instant
 import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
-import org.apache.avro.Schema
 
 class AvroEventEnvelopeCodecTests {
-	private val event = EventEnvelope(
-		eventId = UUID.fromString("1eb78118-47ac-45fd-b25d-0430bc0c7778"),
-		eventType = "ticket.reserved",
-		schemaVersion = 1,
-		aggregateId = "ticket-1",
-		aggregateVersion = 3,
-		occurredAt = Instant.parse("2026-08-09T00:00:00Z"),
-		producer = "ticketing",
-		correlationId = UUID.fromString("7131f283-fdda-46db-a20d-80c290424b0d"),
-		payload = byteArrayOf(1, 2, 3),
-	)
+	private val event =
+		EventEnvelope(
+			eventId = UUID.fromString("1eb78118-47ac-45fd-b25d-0430bc0c7778"),
+			eventType = "ticket.reserved",
+			schemaVersion = 1,
+			aggregateId = "ticket-1",
+			aggregateVersion = 3,
+			occurredAt = Instant.parse("2026-08-09T00:00:00Z"),
+			producer = "ticketing",
+			correlationId = UUID.fromString("7131f283-fdda-46db-a20d-80c290424b0d"),
+			payload = byteArrayOf(1, 2, 3),
+		)
 
 	@Test
 	fun `round trips envelope metadata and payload`() {
@@ -42,12 +43,14 @@ class AvroEventEnvelopeCodecTests {
 
 	@Test
 	fun `rejects backward incompatible payload schema changes`() {
-		val current = Schema.Parser().parse(
-			"""{"type":"record","name":"Ticket","fields":[{"name":"id","type":"string"}]}""",
-		)
-		val incompatible = Schema.Parser().parse(
-			"""{"type":"record","name":"Ticket","fields":[{"name":"id","type":"long"}]}""",
-		)
+		val current =
+			Schema.Parser().parse(
+				"""{"type":"record","name":"Ticket","fields":[{"name":"id","type":"string"}]}""",
+			)
+		val incompatible =
+			Schema.Parser().parse(
+				"""{"type":"record","name":"Ticket","fields":[{"name":"id","type":"long"}]}""",
+			)
 
 		assertFailsWith<IllegalArgumentException> {
 			AvroContractCompatibility.requireBackwardCompatible(current, incompatible)

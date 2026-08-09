@@ -20,13 +20,14 @@ class TicketPurchaseSagaListeners(
 	fun seatReserved(value: ByteArray) = handle(value, "ticket.reserved", TicketPurchaseEvent.SeatReserved::class)
 
 	@KafkaListener(topics = ["payment.events.v1"], groupId = CONSUMER)
-	fun payment(value: ByteArray) = dispatcher.dispatch(CONSUMER, value) { event ->
-		when (event.eventType) {
-			"payment.authorized" -> transition(event, TicketPurchaseEvent.PaymentAuthorized::class)
-			"payment.rejected" -> transition(event, TicketPurchaseEvent.PaymentRejected::class)
-			else -> error("Unsupported payment event ${event.eventType}")
+	fun payment(value: ByteArray) =
+		dispatcher.dispatch(CONSUMER, value) { event ->
+			when (event.eventType) {
+				"payment.authorized" -> transition(event, TicketPurchaseEvent.PaymentAuthorized::class)
+				"payment.rejected" -> transition(event, TicketPurchaseEvent.PaymentRejected::class)
+				else -> error("Unsupported payment event ${event.eventType}")
+			}
 		}
-	}
 
 	@KafkaListener(topics = ["ticket.issuance.events.v1"], groupId = CONSUMER)
 	fun issued(value: ByteArray) = handle(value, "ticket.issued", TicketPurchaseEvent.TicketIssued::class)
@@ -34,17 +35,29 @@ class TicketPurchaseSagaListeners(
 	@KafkaListener(topics = ["seat.events.v1"], groupId = CONSUMER)
 	fun released(value: ByteArray) = handle(value, "seat.released", TicketPurchaseEvent.SeatReleased::class)
 
-	private fun handle(value: ByteArray, expectedType: String, eventClass: KClass<*>) =
-		dispatcher.dispatch(CONSUMER, value) { event ->
-			require(event.eventType == expectedType) { "Expected $expectedType but received ${event.eventType}" }
-			transition(event, eventClass)
-		}
+	private fun handle(
+		value: ByteArray,
+		expectedType: String,
+		eventClass: KClass<*>,
+	) = dispatcher.dispatch(CONSUMER, value) { event ->
+		require(event.eventType == expectedType) { "Expected $expectedType but received ${event.eventType}" }
+		transition(event, eventClass)
+	}
 
-	private fun transition(event: EventEnvelope, eventClass: KClass<*>) {
+	private fun transition(
+		event: EventEnvelope,
+		eventClass: KClass<*>,
+	) {
 		executor.handle(
-			definition, UUID.fromString(event.aggregateId), eventClass, event, TicketPurchaseState::valueOf,
+			definition,
+			UUID.fromString(event.aggregateId),
+			eventClass,
+			event,
+			TicketPurchaseState::valueOf,
 		)
 	}
 
-	companion object { private const val CONSUMER = "ticket-purchase-saga" }
+	companion object {
+		private const val CONSUMER = "ticket-purchase-saga"
+	}
 }

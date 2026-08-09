@@ -6,8 +6,11 @@ data class IdempotentResult(
 	val body: ByteArray,
 ) {
 	override fun equals(other: Any?): Boolean =
-		this === other || other is IdempotentResult && statusCode == other.statusCode &&
-			contentType == other.contentType && body.contentEquals(other.body)
+		this === other ||
+			other is IdempotentResult &&
+			statusCode == other.statusCode &&
+			contentType == other.contentType &&
+			body.contentEquals(other.body)
 
 	override fun hashCode(): Int = 31 * statusCode + body.contentHashCode()
 }

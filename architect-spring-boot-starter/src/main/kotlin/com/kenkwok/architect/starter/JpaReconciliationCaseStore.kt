@@ -7,7 +7,11 @@ class JpaReconciliationCaseStore(
 	private val repository: ReconciliationCaseJpaRepository,
 	private val transactions: TransactionTemplate,
 ) {
-	fun open(reconciler: String, subject: Any?, reason: String) {
+	fun open(
+		reconciler: String,
+		subject: Any?,
+		reason: String,
+	) {
 		transactions.executeWithoutResult {
 			val subjectKey = subject.toString().take(500)
 			val openStatuses = setOf(ReconciliationCaseStatus.OPEN, ReconciliationCaseStatus.IN_PROGRESS)

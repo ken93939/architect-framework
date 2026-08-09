@@ -18,7 +18,11 @@ class ReliableConsumerExecutor(
 	private val meters: MeterRegistry,
 ) {
 	/** Handler side effects and inbox insertion participate in the same JPA transaction. */
-	fun consume(consumer: String, event: EventEnvelope, handler: ReliableEventHandler): Boolean {
+	fun consume(
+		consumer: String,
+		event: EventEnvelope,
+		handler: ReliableEventHandler,
+	): Boolean {
 		signer?.verify(event)
 		return transactions.execute {
 			val id = InboxId(consumer, event.eventId)

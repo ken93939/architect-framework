@@ -14,21 +14,22 @@ import java.util.UUID
 
 class AvroEventEnvelopeCodec : EventEnvelopeCodec {
 	override fun encode(event: EventEnvelope): ByteArray {
-		val record = GenericData.Record(SCHEMA).apply {
-			put("eventId", event.eventId.toString())
-			put("eventType", event.eventType)
-			put("schemaVersion", event.schemaVersion)
-			put("aggregateId", event.aggregateId)
-			put("aggregateVersion", event.aggregateVersion)
-			put("occurredAt", event.occurredAt.toString())
-			put("producer", event.producer)
-			put("correlationId", event.correlationId.toString())
-			put("causationId", event.causationId?.toString())
-			put("traceParent", event.traceParent)
-			put("contentType", event.contentType)
-			put("payload", ByteBuffer.wrap(event.payload))
-			put("signature", event.signature)
-		}
+		val record =
+			GenericData.Record(SCHEMA).apply {
+				put("eventId", event.eventId.toString())
+				put("eventType", event.eventType)
+				put("schemaVersion", event.schemaVersion)
+				put("aggregateId", event.aggregateId)
+				put("aggregateVersion", event.aggregateVersion)
+				put("occurredAt", event.occurredAt.toString())
+				put("producer", event.producer)
+				put("correlationId", event.correlationId.toString())
+				put("causationId", event.causationId?.toString())
+				put("traceParent", event.traceParent)
+				put("contentType", event.contentType)
+				put("payload", ByteBuffer.wrap(event.payload))
+				put("signature", event.signature)
+			}
 		return ByteArrayOutputStream().use { output ->
 			val encoder = EncoderFactory.get().binaryEncoder(output, null)
 			GenericDatumWriter<GenericData.Record>(SCHEMA).write(record, encoder)
@@ -40,11 +41,14 @@ class AvroEventEnvelopeCodec : EventEnvelopeCodec {
 	override fun decode(bytes: ByteArray): EventEnvelope {
 		val decoder = DecoderFactory.get().binaryDecoder(bytes, null)
 		val record = GenericDatumReader<GenericData.Record>(SCHEMA).read(null, decoder)
+
 		fun string(name: String): String = record[name].toString()
+
 		fun nullableString(name: String): String? = record[name]?.toString()
-		val payload = (record["payload"] as ByteBuffer).duplicate().let { buffer ->
-			ByteArray(buffer.remaining()).also(buffer::get)
-		}
+		val payload =
+			(record["payload"] as ByteBuffer).duplicate().let { buffer ->
+				ByteArray(buffer.remaining()).also(buffer::get)
+			}
 		return EventEnvelope(
 			eventId = UUID.fromString(string("eventId")),
 			eventType = string("eventType"),
@@ -63,22 +67,23 @@ class AvroEventEnvelopeCodec : EventEnvelopeCodec {
 	}
 
 	companion object {
-		val SCHEMA: Schema = Schema.Parser().parse(
-			"""
-			{
-			  "type":"record","name":"ReliableEventEnvelope","namespace":"com.kenkwok.architect.avro",
-			  "fields":[
-			    {"name":"eventId","type":"string"},{"name":"eventType","type":"string"},
-			    {"name":"schemaVersion","type":"int"},{"name":"aggregateId","type":"string"},
-			    {"name":"aggregateVersion","type":"long"},{"name":"occurredAt","type":"string"},
-			    {"name":"producer","type":"string"},{"name":"correlationId","type":"string"},
-			    {"name":"causationId","type":["null","string"],"default":null},
-			    {"name":"traceParent","type":["null","string"],"default":null},
-			    {"name":"contentType","type":"string"},{"name":"payload","type":"bytes"},
-			    {"name":"signature","type":["null","string"],"default":null}
-			  ]
-			}
-			""".trimIndent(),
-		)
+		val SCHEMA: Schema =
+			Schema.Parser().parse(
+				"""
+				{
+				  "type":"record","name":"ReliableEventEnvelope","namespace":"com.kenkwok.architect.avro",
+				  "fields":[
+				    {"name":"eventId","type":"string"},{"name":"eventType","type":"string"},
+				    {"name":"schemaVersion","type":"int"},{"name":"aggregateId","type":"string"},
+				    {"name":"aggregateVersion","type":"long"},{"name":"occurredAt","type":"string"},
+				    {"name":"producer","type":"string"},{"name":"correlationId","type":"string"},
+				    {"name":"causationId","type":["null","string"],"default":null},
+				    {"name":"traceParent","type":["null","string"],"default":null},
+				    {"name":"contentType","type":"string"},{"name":"payload","type":"bytes"},
+				    {"name":"signature","type":["null","string"],"default":null}
+				  ]
+				}
+				""".trimIndent(),
+			)
 	}
 }

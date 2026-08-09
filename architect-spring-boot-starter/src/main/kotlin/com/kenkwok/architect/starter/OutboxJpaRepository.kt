@@ -18,7 +18,15 @@ interface OutboxJpaRepository : JpaRepository<OutboxEntity, UUID> {
 			(o.status in :ready and o.availableAt <= :now and (o.leaseUntil is null or o.leaseUntil < :now))
 			or (o.status = :inFlight and o.leaseUntil < :now) order by o.createdAt""",
 	)
-	fun findClaimable(ready: Collection<OutboxStatus>, inFlight: OutboxStatus, now: Instant, page: Pageable): List<OutboxEntity>
+	fun findClaimable(
+		ready: Collection<OutboxStatus>,
+		inFlight: OutboxStatus,
+		now: Instant,
+		page: Pageable,
+	): List<OutboxEntity>
 
-	fun deleteByStatusAndPublishedAtBefore(status: OutboxStatus, cutoff: Instant): Long
+	fun deleteByStatusAndPublishedAtBefore(
+		status: OutboxStatus,
+		cutoff: Instant,
+	): Long
 }

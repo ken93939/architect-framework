@@ -36,5 +36,7 @@ class ReconciliationRunner(
 		}
 	}
 
-	companion object { private val logger = LoggerFactory.getLogger(ReconciliationRunner::class.java) }
+	companion object {
+		private val logger = LoggerFactory.getLogger(ReconciliationRunner::class.java)
+	}
 }

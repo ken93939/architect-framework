@@ -28,13 +28,21 @@ data class EventEnvelope(
 	}
 
 	override fun equals(other: Any?): Boolean =
-		this === other || other is EventEnvelope &&
-			eventId == other.eventId && eventType == other.eventType &&
-			schemaVersion == other.schemaVersion && aggregateId == other.aggregateId &&
-			aggregateVersion == other.aggregateVersion && occurredAt == other.occurredAt &&
-			producer == other.producer && correlationId == other.correlationId &&
-			causationId == other.causationId && traceParent == other.traceParent &&
-			contentType == other.contentType && payload.contentEquals(other.payload) && signature == other.signature
+		this === other ||
+			other is EventEnvelope &&
+			eventId == other.eventId &&
+			eventType == other.eventType &&
+			schemaVersion == other.schemaVersion &&
+			aggregateId == other.aggregateId &&
+			aggregateVersion == other.aggregateVersion &&
+			occurredAt == other.occurredAt &&
+			producer == other.producer &&
+			correlationId == other.correlationId &&
+			causationId == other.causationId &&
+			traceParent == other.traceParent &&
+			contentType == other.contentType &&
+			payload.contentEquals(other.payload) &&
+			signature == other.signature
 
 	override fun hashCode(): Int = 31 * eventId.hashCode() + payload.contentHashCode()
 

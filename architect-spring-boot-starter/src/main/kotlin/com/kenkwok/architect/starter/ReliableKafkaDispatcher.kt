@@ -7,6 +7,9 @@ class ReliableKafkaDispatcher(
 	private val codec: EventEnvelopeCodec,
 	private val consumer: ReliableConsumerExecutor,
 ) {
-	fun dispatch(consumerName: String, message: ByteArray, handler: ReliableEventHandler): Boolean =
-		consumer.consume(consumerName, codec.decode(message), handler)
+	fun dispatch(
+		consumerName: String,
+		message: ByteArray,
+		handler: ReliableEventHandler,
+	): Boolean = consumer.consume(consumerName, codec.decode(message), handler)
 }

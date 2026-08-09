@@ -25,19 +25,23 @@ class JpaChoreographedSagaExecutor(
 		eventClass: KClass<*>,
 		event: EventEnvelope,
 		stateParser: (String) -> S,
-	): Boolean = transactions.execute {
-		val entity = lockOrCreate(definition, sagaId, event.correlationId)
-		val state = stateParser(entity.state)
-		val transition = definition.transitions.singleOrNull { it.eventType == eventClass && it.from == state }
-			?: return@execute false
-		val context = context(sagaId, event.correlationId)
-		transition.action(event, context)
-		entity.state = transition.to.toString()
-		entity.deadlineAt = definition.deadlines.firstOrNull { it.state == transition.to }
-			?.let { Instant.now().plus(it.after) }
-		entity.updatedAt = Instant.now()
-		true
-	}
+	): Boolean =
+		transactions.execute {
+			val entity = lockOrCreate(definition, sagaId, event.correlationId)
+			val state = stateParser(entity.state)
+			val transition =
+				definition.transitions.singleOrNull { it.eventType == eventClass && it.from == state }
+					?: return@execute false
+			val context = context(sagaId, event.correlationId)
+			transition.action(event, context)
+			entity.state = transition.to.toString()
+			entity.deadlineAt =
+				definition.deadlines
+					.firstOrNull { it.state == transition.to }
+					?.let { Instant.now().plus(it.after) }
+			entity.updatedAt = Instant.now()
+			true
+		}
 
 	private fun <S : Any> lockOrCreate(
 		definition: ChoreographedSagaDefinition<S>,
@@ -58,10 +62,21 @@ class JpaChoreographedSagaExecutor(
 		)
 	}
 
-	private fun context(sagaId: UUID, correlationId: UUID) = object : SagaActionContext {
+	private fun context(
+		sagaId: UUID,
+		correlationId: UUID,
+	) = object : SagaActionContext {
 		override val sagaId: UUID = sagaId
 		override val correlationId: UUID = correlationId
-		override fun emit(destination: String, event: EventEnvelope) = publisher.publish(destination, event)
-		override fun requestCompensation(destination: String, event: EventEnvelope) = publisher.publish(destination, event)
+
+		override fun emit(
+			destination: String,
+			event: EventEnvelope,
+		) = publisher.publish(destination, event)
+
+		override fun requestCompensation(
+			destination: String,
+			event: EventEnvelope,
+		) = publisher.publish(destination, event)
 	}
 }

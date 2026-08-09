@@ -1,3 +1,5 @@
 package com.kenkwok.architect.core
 
-class MessageRejectedException(message: String) : RuntimeException(message)
+class MessageRejectedException(
+	message: String,
+) : RuntimeException(message)

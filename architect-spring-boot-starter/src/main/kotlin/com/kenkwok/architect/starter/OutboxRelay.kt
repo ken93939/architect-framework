@@ -22,15 +22,18 @@ class OutboxRelay(
 ) {
 	@Scheduled(fixedDelayString = "\${architect.reliability.relay.fixed-delay:250ms}")
 	fun publishAvailable() {
-		val messages = transactions.execute {
-			store.claim(properties.relay.batchSize, properties.relay.leaseDuration)
-		}.orEmpty()
+		val messages =
+			transactions
+				.execute {
+					store.claim(properties.relay.batchSize, properties.relay.leaseDuration)
+				}.orEmpty()
 		messages.forEach(::publish)
 	}
 
 	private fun publish(message: ClaimedOutboxMessage) {
 		runCatching {
-			kafka.send(message.destination, message.partitionKey, codec.encode(message.event))
+			kafka
+				.send(message.destination, message.partitionKey, codec.encode(message.event))
 				.get(properties.relay.publishTimeout.toMillis(), TimeUnit.MILLISECONDS)
 			transactions.executeWithoutResult { store.markPublished(message) }
 			meters.counter("architect.outbox.published", "destination", message.destination).increment()

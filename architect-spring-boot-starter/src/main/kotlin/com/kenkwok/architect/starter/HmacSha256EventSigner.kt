@@ -13,7 +13,10 @@ import javax.crypto.spec.SecretKeySpec
  * Signs canonical event metadata and payload bytes with HMAC-SHA256. Verification is constant
  * time and fails closed when the key ID, encoding, metadata, or payload does not match.
  */
-class HmacSha256EventSigner(secret: String, private val keyId: String) : EventSigner {
+class HmacSha256EventSigner(
+	secret: String,
+	private val keyId: String,
+) : EventSigner {
 	private val key = SecretKeySpec(secret.toByteArray(StandardCharsets.UTF_8), "HmacSHA256")
 
 	override fun sign(event: EventEnvelope): EventEnvelope =
@@ -33,10 +36,24 @@ class HmacSha256EventSigner(secret: String, private val keyId: String) : EventSi
 	private fun mac(value: ByteArray): ByteArray = Mac.getInstance("HmacSHA256").apply { init(key) }.doFinal(value)
 
 	private fun canonical(event: EventEnvelope): ByteArray {
-		val metadata = listOf(
-			event.eventId, event.eventType, event.schemaVersion, event.aggregateId, event.aggregateVersion,
-			event.occurredAt, event.producer, event.correlationId, event.causationId ?: "", event.traceParent ?: "", event.contentType,
-		).joinToString("\u001f").toByteArray(StandardCharsets.UTF_8)
-		return ByteBuffer.allocate(metadata.size + event.payload.size).put(metadata).put(event.payload).array()
+		val metadata =
+			listOf(
+				event.eventId,
+				event.eventType,
+				event.schemaVersion,
+				event.aggregateId,
+				event.aggregateVersion,
+				event.occurredAt,
+				event.producer,
+				event.correlationId,
+				event.causationId ?: "",
+				event.traceParent ?: "",
+				event.contentType,
+			).joinToString("\u001f").toByteArray(StandardCharsets.UTF_8)
+		return ByteBuffer
+			.allocate(metadata.size + event.payload.size)
+			.put(metadata)
+			.put(event.payload)
+			.array()
 	}
 }

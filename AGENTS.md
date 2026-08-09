@@ -34,12 +34,16 @@ Use the checked-in Gradle wrapper:
 - `./gradlew :architect-core:test` runs contract/DSL tests.
 - `./gradlew :architect-spring-boot-starter:test` runs starter and persistence-boundary tests.
 - `./gradlew :ticketing-example:bootRun` starts the example after its required environment and infrastructure are configured.
+- `./gradlew ktlintCheck` checks Kotlin formatting across every module.
+- `./gradlew ktlintFormat` applies ktlint formatting changes.
 
 On Windows, use `gradlew.bat`. A production certification also requires the PostgreSQL/Kafka/Schema Registry fault scenarios in `docs/operations.md`; a green unit build alone is insufficient for a release.
 
 ## Coding and API Conventions
 
 Follow standard Kotlin naming and the repository's tab indentation. Prefer immutable values, explicit interfaces, constructor injection, strict null safety, and small typed APIs. Avoid reflection-heavy annotations, hidden thread-local state, and magic retries. Framework defaults should be safe, observable, bounded, and overridable through explicit extension points.
+
+Run `./gradlew ktlintCheck` before submitting a change. The root `.editorconfig` is the authoritative formatting configuration; do not bypass ktlint or hand-maintain conflicting IDE formatting settings.
 
 Keep one primary top-level class or interface per Kotlin file and name the file after it. Small private helpers and tightly local data classes, composite IDs, or status enums may remain with their owning type. In the example application, keep HTTP concerns in `controller`, orchestration in `service`, persistence access in `repository`, entities/API models in `domain`, Spring beans in `configuration`, and event workflow handling in `saga`.
 

@@ -10,7 +10,9 @@ import org.springframework.web.bind.annotation.RestControllerAdvice
 @RestControllerAdvice
 class TicketErrorHandler {
 	@ExceptionHandler(SeatUnavailableException::class)
-	fun unavailable(error: SeatUnavailableException) = ResponseEntity.status(HttpStatus.CONFLICT)
-		.contentType(MediaType.APPLICATION_PROBLEM_JSON)
-		.body(mapOf("title" to "Seat unavailable", "detail" to error.message))
+	fun unavailable(error: SeatUnavailableException) =
+		ResponseEntity
+			.status(HttpStatus.CONFLICT)
+			.contentType(MediaType.APPLICATION_PROBLEM_JSON)
+			.body(mapOf("title" to "Seat unavailable", "detail" to error.message))
 }

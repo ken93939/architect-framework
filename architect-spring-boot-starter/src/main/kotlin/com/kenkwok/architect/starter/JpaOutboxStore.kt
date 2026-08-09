@@ -26,7 +26,10 @@ class JpaOutboxStore(
 	private val codec: EventEnvelopeCodec,
 	private val signer: EventSigner?,
 ) : EventPublisher {
-	override fun publish(destination: String, event: EventEnvelope) {
+	override fun publish(
+		destination: String,
+		event: EventEnvelope,
+	) {
 		require(destination.isNotBlank()) { "destination must not be blank" }
 		val signed = signer?.sign(event.copy(signature = null)) ?: event
 		repository.save(
@@ -44,23 +47,32 @@ class JpaOutboxStore(
 		)
 	}
 
-	fun claim(batchSize: Int, leaseDuration: Duration): List<ClaimedOutboxMessage> {
+	fun claim(
+		batchSize: Int,
+		leaseDuration: Duration,
+	): List<ClaimedOutboxMessage> {
 		val now = Instant.now()
 		val token = UUID.randomUUID()
-		return repository.findClaimable(
-			setOf(OutboxStatus.PENDING, OutboxStatus.RETRY),
-			OutboxStatus.IN_FLIGHT,
-			now,
-			PageRequest.of(0, batchSize),
-		).map { entity ->
-			entity.status = OutboxStatus.IN_FLIGHT
-			entity.leaseToken = token
-			entity.leaseUntil = now.plus(leaseDuration)
-			entity.attempts++
-			ClaimedOutboxMessage(
-				entity.id, entity.destination, entity.partitionKey, codec.decode(entity.payload), entity.attempts, token,
-			)
-		}
+		return repository
+			.findClaimable(
+				setOf(OutboxStatus.PENDING, OutboxStatus.RETRY),
+				OutboxStatus.IN_FLIGHT,
+				now,
+				PageRequest.of(0, batchSize),
+			).map { entity ->
+				entity.status = OutboxStatus.IN_FLIGHT
+				entity.leaseToken = token
+				entity.leaseUntil = now.plus(leaseDuration)
+				entity.attempts++
+				ClaimedOutboxMessage(
+					entity.id,
+					entity.destination,
+					entity.partitionKey,
+					codec.decode(entity.payload),
+					entity.attempts,
+					token,
+				)
+			}
 	}
 
 	fun markPublished(message: ClaimedOutboxMessage) {
@@ -72,7 +84,11 @@ class JpaOutboxStore(
 		entity.leaseUntil = null
 	}
 
-	fun markFailed(message: ClaimedOutboxMessage, error: Throwable, maxAttempts: Int) {
+	fun markFailed(
+		message: ClaimedOutboxMessage,
+		error: Throwable,
+		maxAttempts: Int,
+	) {
 		val entity = repository.findById(message.id).orElse(null) ?: return
 		if (entity.leaseToken != message.leaseToken) return
 		val delaySeconds = minOf(300L, 1L shl minOf(8, message.attempts))

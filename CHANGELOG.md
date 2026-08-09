@@ -14,6 +14,7 @@ All notable changes to this project are documented here. The project currently u
 
 ### Added
 
+- Added Gradle ktlint enforcement for every Kotlin module and a root `.editorconfig`.
 - Split the repository into `architect-core`, `architect-spring-boot-starter`, and `ticketing-example` modules.
 - Added transactional PostgreSQL outbox/inbox persistence and a lease-based Kafka polling relay.
 - Added idempotent API execution with request-fingerprint conflict detection and protected cached responses.

@@ -1,3 +1,5 @@
 package com.kenkwok.architect.core
 
-class OperationInProgressException(message: String) : RuntimeException(message)
+class OperationInProgressException(
+	message: String,
+) : RuntimeException(message)

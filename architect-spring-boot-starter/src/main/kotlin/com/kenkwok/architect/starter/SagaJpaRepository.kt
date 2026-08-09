@@ -17,5 +17,8 @@ interface SagaJpaRepository : JpaRepository<SagaEntity, SagaId> {
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
 	@QueryHints(QueryHint(name = "jakarta.persistence.lock.timeout", value = "-2"))
 	@Query("select s from SagaEntity s where s.deadlineAt <= :now order by s.deadlineAt")
-	fun findDue(now: Instant, page: Pageable): List<SagaEntity>
+	fun findDue(
+		now: Instant,
+		page: Pageable,
+	): List<SagaEntity>
 }

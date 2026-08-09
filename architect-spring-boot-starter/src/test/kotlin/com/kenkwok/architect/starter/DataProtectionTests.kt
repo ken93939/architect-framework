@@ -8,9 +8,11 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 
 class DataProtectionTests {
-	private val protector = AesGcmSensitiveDataProtector(
-		Base64.getEncoder().encodeToString(ByteArray(32) { it.toByte() }), "test-key",
-	)
+	private val protector =
+		AesGcmSensitiveDataProtector(
+			Base64.getEncoder().encodeToString(ByteArray(32) { it.toByte() }),
+			"test-key",
+		)
 
 	@Test
 	fun `encrypts sensitive values and binds them to their purpose`() {

@@ -22,21 +22,27 @@ class ExternalOperationWorker(
 ) {
 	@Scheduled(fixedDelayString = "\${architect.reliability.external-operations.fixed-delay:1s}")
 	fun executeAvailable() {
-		val operations = transactions.execute {
-			store.claim(properties.externalOperations.batchSize, properties.externalOperations.leaseDuration)
-		}.orEmpty()
+		val operations =
+			transactions
+				.execute {
+					store.claim(properties.externalOperations.batchSize, properties.externalOperations.leaseDuration)
+				}.orEmpty()
 		operations.forEach { claimed ->
 			val operation = claimed.operation
 			val adapter = adapters[operation.operationType]
-			val result = if (adapter == null) {
-				ExternalCallResult.Rejected("No adapter registered for ${operation.operationType}")
-			} else {
-				runCatching { adapter.invoke(operation) }
-					.getOrElse { ExternalCallResult.Ambiguous(it.message ?: it.javaClass.name) }
-			}
-			val resolved = if (result is ExternalCallResult.Ambiguous && adapter != null) {
-				runCatching { adapter.lookup(operation) }.getOrElse { result }
-			} else result
+			val result =
+				if (adapter == null) {
+					ExternalCallResult.Rejected("No adapter registered for ${operation.operationType}")
+				} else {
+					runCatching { adapter.invoke(operation) }
+						.getOrElse { ExternalCallResult.Ambiguous(it.message ?: it.javaClass.name) }
+				}
+			val resolved =
+				if (result is ExternalCallResult.Ambiguous && adapter != null) {
+					runCatching { adapter.lookup(operation) }.getOrElse { result }
+				} else {
+					result
+				}
 			transactions.executeWithoutResult { store.finish(claimed, resolved, properties.externalOperations.maxAttempts) }
 			meters.counter("architect.external.operation", "type", operation.operationType, "result", resolved.javaClass.simpleName).increment()
 			if (resolved is ExternalCallResult.Ambiguous) {
@@ -46,5 +52,7 @@ class ExternalOperationWorker(
 		}
 	}
 
-	companion object { private val logger = LoggerFactory.getLogger(ExternalOperationWorker::class.java) }
+	companion object {
+		private val logger = LoggerFactory.getLogger(ExternalOperationWorker::class.java)
+	}
 }

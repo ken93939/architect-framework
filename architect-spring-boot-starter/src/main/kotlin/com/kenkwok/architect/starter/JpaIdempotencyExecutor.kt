@@ -36,14 +36,23 @@ class JpaIdempotencyExecutor(
 		}
 	}
 
-	private fun acquire(key: String, fingerprint: String, retention: Duration): Claim = try {
-		acquireOnce(key, fingerprint, retention)
-	} catch (_: DataIntegrityViolationException) {
-		// Another request won the first-insert race. Its committed claim is now authoritative.
-		acquireOnce(key, fingerprint, retention)
-	}
+	private fun acquire(
+		key: String,
+		fingerprint: String,
+		retention: Duration,
+	): Claim =
+		try {
+			acquireOnce(key, fingerprint, retention)
+		} catch (_: DataIntegrityViolationException) {
+			// Another request won the first-insert race. Its committed claim is now authoritative.
+			acquireOnce(key, fingerprint, retention)
+		}
 
-	private fun acquireOnce(key: String, fingerprint: String, retention: Duration): Claim =
+	private fun acquireOnce(
+		key: String,
+		fingerprint: String,
+		retention: Duration,
+	): Claim =
 		claimTransactions.execute {
 			val now = Instant.now()
 			val existing = repository.findLocked(key)
@@ -73,28 +82,36 @@ class JpaIdempotencyExecutor(
 			Claim.Owned(token)
 		}
 
-	private fun executeOwned(key: String, token: UUID, operation: () -> IdempotentResult): IdempotentResult = try {
-		transactions.execute {
-			val entity = repository.findLocked(key) ?: error("Idempotency claim disappeared for $key")
-			check(entity.ownerToken == token) { "Idempotency lease was lost for $key" }
-			val result = operation()
-			entity.status = IdempotencyStatus.COMPLETED
-			entity.responseStatus = result.statusCode
-			entity.responseContentType = result.contentType
-			entity.responseBody = protector?.protect("idempotency:$key", result.body) ?: result.body
-			entity.completedAt = Instant.now()
-			entity.ownerToken = null
-			entity.leaseUntil = null
-			result
+	private fun executeOwned(
+		key: String,
+		token: UUID,
+		operation: () -> IdempotentResult,
+	): IdempotentResult =
+		try {
+			transactions.execute {
+				val entity = repository.findLocked(key) ?: error("Idempotency claim disappeared for $key")
+				check(entity.ownerToken == token) { "Idempotency lease was lost for $key" }
+				val result = operation()
+				entity.status = IdempotencyStatus.COMPLETED
+				entity.responseStatus = result.statusCode
+				entity.responseContentType = result.contentType
+				entity.responseBody = protector?.protect("idempotency:$key", result.body) ?: result.body
+				entity.completedAt = Instant.now()
+				entity.ownerToken = null
+				entity.leaseUntil = null
+				result
+			}
+		} catch (error: Throwable) {
+			claimTransactions.executeWithoutResult {
+				repository.findLocked(key)?.takeIf { it.ownerToken == token }?.let(repository::delete)
+			}
+			throw error
 		}
-	} catch (error: Throwable) {
-		claimTransactions.executeWithoutResult {
-			repository.findLocked(key)?.takeIf { it.ownerToken == token }?.let(repository::delete)
-		}
-		throw error
-	}
 
-	private fun validateFingerprint(entity: IdempotencyEntity, fingerprint: String) {
+	private fun validateFingerprint(
+		entity: IdempotencyEntity,
+		fingerprint: String,
+	) {
 		if (entity.requestFingerprint != fingerprint) {
 			throw IdempotencyConflictException("Idempotency key was reused with a different request")
 		}
@@ -110,7 +127,12 @@ class JpaIdempotencyExecutor(
 	}
 
 	private sealed interface Claim {
-		data class Owned(val token: UUID) : Claim
-		data class Cached(val result: IdempotentResult) : Claim
+		data class Owned(
+			val token: UUID,
+		) : Claim
+
+		data class Cached(
+			val result: IdempotentResult,
+		) : Claim
 	}
 }

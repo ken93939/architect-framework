@@ -32,12 +32,21 @@ class SagaDeadlineWorker(
 					logger.error("No saga definition named {} is registered for due saga {}", saga.id.sagaName, saga.id.sagaId)
 					return@forEach
 				}
-				val context = object : SagaActionContext {
-					override val sagaId: UUID = saga.id.sagaId
-					override val correlationId: UUID = saga.correlationId
-					override fun emit(destination: String, event: EventEnvelope) = publisher.publish(destination, event)
-					override fun requestCompensation(destination: String, event: EventEnvelope) = publisher.publish(destination, event)
-				}
+				val context =
+					object : SagaActionContext {
+						override val sagaId: UUID = saga.id.sagaId
+						override val correlationId: UUID = saga.correlationId
+
+						override fun emit(
+							destination: String,
+							event: EventEnvelope,
+						) = publisher.publish(destination, event)
+
+						override fun requestCompensation(
+							destination: String,
+							event: EventEnvelope,
+						) = publisher.publish(destination, event)
+					}
 				if (definition.fireDeadline(saga.state, context)) {
 					saga.deadlineAt = null
 					saga.updatedAt = Instant.now()
@@ -47,5 +56,7 @@ class SagaDeadlineWorker(
 		}
 	}
 
-	companion object { private val logger = LoggerFactory.getLogger(SagaDeadlineWorker::class.java) }
+	companion object {
+		private val logger = LoggerFactory.getLogger(SagaDeadlineWorker::class.java)
+	}
 }

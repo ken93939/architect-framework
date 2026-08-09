@@ -55,6 +55,7 @@ Relevant environment variables for the example are listed in `ticketing-example/
 ```shell
 ./gradlew test
 ./gradlew build
+./gradlew ktlintCheck
 ```
 
 Tests cover Avro envelope round trips, signature tampering, saga-definition validation, and atomic rollback/commit of domain and outbox state. Production certification should additionally run the fault scenarios in `docs/operations.md` against real PostgreSQL and Kafka containers.

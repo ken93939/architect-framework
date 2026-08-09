@@ -12,8 +12,13 @@ class SpringReliableTransaction(
 ) : ReliableTransaction {
 	override fun <T> execute(block: ReliableTransactionContext.() -> T): T =
 		transactions.execute {
-			block(object : ReliableTransactionContext {
-				override fun publish(destination: String, event: EventEnvelope) = publisher.publish(destination, event)
-			})
+			block(
+				object : ReliableTransactionContext {
+					override fun publish(
+						destination: String,
+						event: EventEnvelope,
+					) = publisher.publish(destination, event)
+				},
+			)
 		}
 }

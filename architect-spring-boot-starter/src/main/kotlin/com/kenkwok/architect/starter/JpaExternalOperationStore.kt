@@ -9,7 +9,10 @@ import java.time.Duration
 import java.time.Instant
 import java.util.UUID
 
-data class ClaimedExternalOperation(val operation: ExternalOperation, val leaseToken: UUID)
+data class ClaimedExternalOperation(
+	val operation: ExternalOperation,
+	val leaseToken: UUID,
+)
 
 /**
  * Persists outbound side effects as durable intents and leases them to workers. Request payloads
@@ -20,11 +23,17 @@ class JpaExternalOperationStore(
 	private val repository: ExternalOperationJpaRepository,
 	private val protector: SensitiveDataProtector?,
 ) : ExternalOperationScheduler {
-	override fun schedule(operationType: String, idempotencyKey: String, request: ByteArray, correlationId: UUID): UUID {
+	override fun schedule(
+		operationType: String,
+		idempotencyKey: String,
+		request: ByteArray,
+		correlationId: UUID,
+	): UUID {
 		val existing = repository.findByOperationTypeAndIdempotencyKey(operationType, idempotencyKey)
 		if (existing != null) return existing.operationId
 		val id = UUID.randomUUID()
-		return repository.saveAndFlush(
+		return repository
+			.saveAndFlush(
 				ExternalOperationEntity(
 					operationId = id,
 					operationType = operationType,
@@ -38,25 +47,33 @@ class JpaExternalOperationStore(
 			).operationId
 	}
 
-	fun claim(batchSize: Int, leaseDuration: Duration): List<ClaimedExternalOperation> {
+	fun claim(
+		batchSize: Int,
+		leaseDuration: Duration,
+	): List<ClaimedExternalOperation> {
 		val now = Instant.now()
 		val token = UUID.randomUUID()
-		return repository.findClaimable(
-			setOf(ExternalStatus.PENDING, ExternalStatus.RETRYABLE),
-			ExternalStatus.IN_PROGRESS,
-			now,
-			PageRequest.of(0, batchSize),
-		).map { entity ->
-			entity.status = ExternalStatus.IN_PROGRESS
-			entity.attempts++
-			entity.leaseToken = token
-			entity.leaseUntil = now.plus(leaseDuration)
-			entity.updatedAt = now
-			ClaimedExternalOperation(entity.toOperation(), token)
-		}
+		return repository
+			.findClaimable(
+				setOf(ExternalStatus.PENDING, ExternalStatus.RETRYABLE),
+				ExternalStatus.IN_PROGRESS,
+				now,
+				PageRequest.of(0, batchSize),
+			).map { entity ->
+				entity.status = ExternalStatus.IN_PROGRESS
+				entity.attempts++
+				entity.leaseToken = token
+				entity.leaseUntil = now.plus(leaseDuration)
+				entity.updatedAt = now
+				ClaimedExternalOperation(entity.toOperation(), token)
+			}
 	}
 
-	fun finish(claimed: ClaimedExternalOperation, result: ExternalCallResult, maxAttempts: Int) {
+	fun finish(
+		claimed: ClaimedExternalOperation,
+		result: ExternalCallResult,
+		maxAttempts: Int,
+	) {
 		val operation = claimed.operation
 		val entity = repository.findById(operation.operationId).orElse(null) ?: return
 		if (entity.leaseToken != claimed.leaseToken) return
@@ -86,14 +103,15 @@ class JpaExternalOperationStore(
 		entity.updatedAt = Instant.now()
 	}
 
-	private fun ExternalOperationEntity.toOperation() = ExternalOperation(
-		operationId = operationId,
-		operationType = operationType,
-		idempotencyKey = idempotencyKey,
-		request = protector?.unprotect("external:$operationType:$idempotencyKey", requestPayload) ?: requestPayload,
-		status = ExternalOperationStatus.valueOf(status.name),
-		attempts = attempts,
-		nextAttemptAt = nextAttemptAt,
-		correlationId = correlationId,
-	)
+	private fun ExternalOperationEntity.toOperation() =
+		ExternalOperation(
+			operationId = operationId,
+			operationType = operationType,
+			idempotencyKey = idempotencyKey,
+			request = protector?.unprotect("external:$operationType:$idempotencyKey", requestPayload) ?: requestPayload,
+			status = ExternalOperationStatus.valueOf(status.name),
+			attempts = attempts,
+			nextAttemptAt = nextAttemptAt,
+			correlationId = correlationId,
+		)
 }

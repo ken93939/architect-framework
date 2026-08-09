@@ -9,8 +9,13 @@ class EventEnvelopeTests {
 	fun `rejects invalid aggregate versions`() {
 		assertFailsWith<IllegalArgumentException> {
 			EventEnvelope(
-				eventType = "ticket.reserved", schemaVersion = 1, aggregateId = "ticket-1",
-				aggregateVersion = -1, producer = "test", correlationId = UUID.randomUUID(), payload = byteArrayOf(),
+				eventType = "ticket.reserved",
+				schemaVersion = 1,
+				aggregateId = "ticket-1",
+				aggregateVersion = -1,
+				producer = "test",
+				correlationId = UUID.randomUUID(),
+				payload = byteArrayOf(),
 			)
 		}
 	}

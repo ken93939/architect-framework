@@ -11,7 +11,10 @@ class ChoreographedSagaDefinition<S : Any> internal constructor(
 	val transitions: List<SagaTransition<S>>,
 	val deadlines: List<SagaDeadline<S>>,
 ) {
-	fun fireDeadline(state: String, context: SagaActionContext): Boolean {
+	fun fireDeadline(
+		state: String,
+		context: SagaActionContext,
+	): Boolean {
 		val deadline = deadlines.singleOrNull { it.state.toString() == state } ?: return false
 		deadline.action(context)
 		return true

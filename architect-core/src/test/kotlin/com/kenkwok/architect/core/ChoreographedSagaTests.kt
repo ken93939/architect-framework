@@ -6,13 +6,15 @@ import kotlin.test.assertFailsWith
 
 class ChoreographedSagaTests {
 	private enum class State { STARTED, COMPLETED }
+
 	private class Completed
 
 	@Test
 	fun `builds a typed saga definition`() {
-		val definition = choreographedSaga("test", State.STARTED) {
-			on<Completed>(State.STARTED, State.COMPLETED)
-		}
+		val definition =
+			choreographedSaga("test", State.STARTED) {
+				on<Completed>(State.STARTED, State.COMPLETED)
+			}
 
 		assertEquals("test", definition.name)
 		assertEquals(State.STARTED, definition.initialState)

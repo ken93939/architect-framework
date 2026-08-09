@@ -10,8 +10,11 @@ class SecurityConfiguration {
 	@Bean
 	fun securityFilterChain(http: HttpSecurity): SecurityFilterChain {
 		http.authorizeHttpRequests { requests ->
-			requests.requestMatchers("/actuator/health", "/actuator/info").permitAll()
-				.anyRequest().hasAuthority("SCOPE_ticket.write")
+			requests
+				.requestMatchers("/actuator/health", "/actuator/info")
+				.permitAll()
+				.anyRequest()
+				.hasAuthority("SCOPE_ticket.write")
 		}
 		http.oauth2ResourceServer { resourceServer -> resourceServer.jwt { } }
 		http.csrf { csrf -> csrf.disable() }

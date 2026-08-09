@@ -30,7 +30,10 @@ data class ArchitectProperties(
 		val retryInterval: Duration = Duration.ofSeconds(1),
 		val maxRetries: Long = 8,
 	)
-	data class Idempotency(val leaseDuration: Duration = Duration.ofMinutes(5))
+
+	data class Idempotency(
+		val leaseDuration: Duration = Duration.ofMinutes(5),
+	)
 
 	data class ExternalOperations(
 		val enabled: Boolean = true,
@@ -39,9 +42,17 @@ data class ArchitectProperties(
 		val leaseDuration: Duration = Duration.ofSeconds(30),
 		val maxAttempts: Int = 12,
 	)
-	data class Saga(val deadlinesEnabled: Boolean = true, val deadlineDelay: Duration = Duration.ofSeconds(1))
 
-	data class Reconciliation(val enabled: Boolean = true, val fixedDelay: Duration = Duration.ofMinutes(1))
+	data class Saga(
+		val deadlinesEnabled: Boolean = true,
+		val deadlineDelay: Duration = Duration.ofSeconds(1),
+	)
+
+	data class Reconciliation(
+		val enabled: Boolean = true,
+		val fixedDelay: Duration = Duration.ofMinutes(1),
+	)
+
 	data class Maintenance(
 		val enabled: Boolean = true,
 		val fixedDelay: Duration = Duration.ofHours(1),
@@ -54,6 +65,7 @@ data class ArchitectProperties(
 		val keyId: String = "",
 		val secret: String = "",
 	)
+
 	data class DataProtection(
 		val enabled: Boolean = true,
 		val keyId: String = "",

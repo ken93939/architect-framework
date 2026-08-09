@@ -16,10 +16,11 @@ class ReliabilityMaintenance(
 	@Scheduled(fixedDelayString = "\${architect.reliability.maintenance.fixed-delay:1h}")
 	fun purgeExpiredRecords() {
 		transactions.executeWithoutResult {
-			val outboxCount = outbox.deleteByStatusAndPublishedAtBefore(
-				OutboxStatus.PUBLISHED,
-				Instant.now().minus(properties.maintenance.publishedRetention),
-			)
+			val outboxCount =
+				outbox.deleteByStatusAndPublishedAtBefore(
+					OutboxStatus.PUBLISHED,
+					Instant.now().minus(properties.maintenance.publishedRetention),
+				)
 			val inboxCount = inbox.deleteByProcessedAtBefore(Instant.now().minus(properties.maintenance.inboxRetention))
 			val idempotencyCount = idempotency.deleteByExpiresAtBefore(Instant.now())
 			meters.counter("architect.maintenance.deleted", "table", "outbox").increment(outboxCount.toDouble())
