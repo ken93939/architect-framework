@@ -20,7 +20,7 @@ This is a Gradle multi-module project using Kotlin 2.3, Spring Boot 4.1, and Jav
 
 - `architect-core`: transport-neutral public contracts under `com.kenkwok.architect.core`. Keep this module free of Spring, JDBC, and Kafka dependencies.
 - `architect-spring-boot-starter`: Spring Data JPA/PostgreSQL, Kafka, Avro, security, scheduling, metrics, and autoconfiguration under `com.kenkwok.architect.starter`.
-- `ticketing-example`: executable reference application under `com.kenkwok.architect.example`.
+- `ticketing-example`: executable reference application under `com.kenkwok.architect.example`, organized into `controller`, `service`, `repository`, `domain`, `configuration`, and `saga` packages.
 - `docs`: architecture, adoption, operations, and failure-certification guidance.
 
 Tests mirror production packages under each module's `src/test/kotlin`. Flyway migrations live in the owning module's `src/main/resources/db/migration`. Never edit an already released migration; append a new version instead. Generated `build/` directories must not be committed.
@@ -40,6 +40,8 @@ On Windows, use `gradlew.bat`. A production certification also requires the Post
 ## Coding and API Conventions
 
 Follow standard Kotlin naming and the repository's tab indentation. Prefer immutable values, explicit interfaces, constructor injection, strict null safety, and small typed APIs. Avoid reflection-heavy annotations, hidden thread-local state, and magic retries. Framework defaults should be safe, observable, bounded, and overridable through explicit extension points.
+
+Keep one primary top-level class or interface per Kotlin file and name the file after it. Small private helpers and tightly local data classes, composite IDs, or status enums may remain with their owning type. In the example application, keep HTTP concerns in `controller`, orchestration in `service`, persistence access in `repository`, entities/API models in `domain`, Spring beans in `configuration`, and event workflow handling in `saga`.
 
 Keep `architect-core` backward compatible. Treat changes to event envelopes, saga DSL types, external-operation contracts, public exceptions, and database schema as public API changes. Document compatibility impact and add migration guidance.
 

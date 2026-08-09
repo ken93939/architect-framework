@@ -9,6 +9,7 @@ All notable changes to this project are documented here. The project currently u
 - Replaced runtime `JdbcTemplate` SQL with Spring Data JPA entities and repositories across outbox, inbox, idempotency, saga, external-operation, reconciliation, maintenance, and ticketing persistence.
 - Added pessimistic JPA worker claiming with skip-locked hints, optimistic saga/domain versions, and lease-based idempotency ownership.
 - Kept Flyway SQL as the authoritative production schema and JPA tests on Hibernate-generated H2 schemas.
+- Split multi-type source files and reorganized the ticketing example into conventional MVC/domain/configuration/saga packages.
 
 ### Added
 

@@ -64,7 +64,7 @@ If the external API cannot support idempotency and status lookup, define an expl
 
 Define a `ChoreographedSagaDefinition` bean with explicit states, event-driven transitions, bounded deadlines, and idempotent compensations. Each participating service owns only its local saga state. Avoid event cycles and do not treat a monitoring projection as authoritative workflow state.
 
-Use `ticketing-example/src/main/kotlin/com/kenkwok/architect/example/TicketPurchaseSaga.kt` as the reference for payment rejection and timeout compensation.
+Use `ticketing-example/src/main/kotlin/com/kenkwok/architect/example/configuration/TicketPurchaseSagaConfiguration.kt` as the reference for payment rejection and timeout compensation.
 
 ## 7. Operate and certify
 
