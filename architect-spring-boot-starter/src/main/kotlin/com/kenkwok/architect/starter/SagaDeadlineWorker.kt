@@ -12,6 +12,10 @@ import org.springframework.transaction.support.TransactionTemplate
 import java.time.Instant
 import java.util.UUID
 
+/**
+ * Claims expired saga deadlines and emits their compensation commands in the same transaction
+ * that clears the deadline. A rollback leaves the deadline due so another pass can retry it.
+ */
 class SagaDeadlineWorker(
 	private val repository: SagaJpaRepository,
 	private val transactions: TransactionTemplate,

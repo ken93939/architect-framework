@@ -9,6 +9,10 @@ import java.util.Base64
 import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
 
+/**
+ * Signs canonical event metadata and payload bytes with HMAC-SHA256. Verification is constant
+ * time and fails closed when the key ID, encoding, metadata, or payload does not match.
+ */
 class HmacSha256EventSigner(secret: String, private val keyId: String) : EventSigner {
 	private val key = SecretKeySpec(secret.toByteArray(StandardCharsets.UTF_8), "HmacSHA256")
 

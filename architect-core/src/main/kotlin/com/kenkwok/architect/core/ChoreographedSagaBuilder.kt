@@ -3,6 +3,10 @@ package com.kenkwok.architect.core
 import java.time.Duration
 import kotlin.reflect.KClass
 
+/**
+ * Typed DSL for declaring event-driven transitions and compensating deadlines.
+ * A definition rejects duplicate event transitions from the same state at startup.
+ */
 class ChoreographedSagaBuilder<S : Any>(private val name: String, private val initialState: S) {
 	private val transitions = mutableListOf<SagaTransition<S>>()
 	private val deadlines = mutableListOf<SagaDeadline<S>>()

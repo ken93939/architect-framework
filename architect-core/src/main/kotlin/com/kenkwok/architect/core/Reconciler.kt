@@ -1,5 +1,10 @@
 package com.kenkwok.architect.core
 
+/**
+ * Compares authoritative internal and external state after asynchronous processing.
+ * Implementations may repair only known-safe drift; ambiguous differences should return
+ * [ReconciliationAction.MANUAL_REVIEW].
+ */
 interface Reconciler<K> {
 	val name: String
 	fun candidates(): Sequence<K>

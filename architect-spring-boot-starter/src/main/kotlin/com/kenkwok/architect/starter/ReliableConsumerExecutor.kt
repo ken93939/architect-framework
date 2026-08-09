@@ -6,6 +6,11 @@ import io.micrometer.core.instrument.MeterRegistry
 import org.springframework.transaction.support.TransactionTemplate
 import java.time.Instant
 
+/**
+ * Guards a business event handler with the durable inbox. The inbox insert, handler side
+ * effects, and any nested outbox events share one JPA transaction. Sequential duplicates skip
+ * the handler; concurrent insert races roll back and are safely retried by Kafka.
+ */
 class ReliableConsumerExecutor(
 	private val repository: InboxJpaRepository,
 	private val transactions: TransactionTemplate,

@@ -11,6 +11,11 @@ import java.util.UUID
 
 data class ClaimedExternalOperation(val operation: ExternalOperation, val leaseToken: UUID)
 
+/**
+ * Persists outbound side effects as durable intents and leases them to workers. Request payloads
+ * are protected before storage, and an expired worker lease makes unfinished work claimable by
+ * another replica after a crash.
+ */
 class JpaExternalOperationStore(
 	private val repository: ExternalOperationJpaRepository,
 	private val protector: SensitiveDataProtector?,

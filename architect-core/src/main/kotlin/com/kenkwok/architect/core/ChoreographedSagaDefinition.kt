@@ -1,5 +1,10 @@
 package com.kenkwok.architect.core
 
+/**
+ * Immutable state-transition definition for one local participant in a choreographed saga.
+ * Runtime state is persisted by the starter; this type contains only deterministic transition
+ * and deadline behavior supplied by the application.
+ */
 class ChoreographedSagaDefinition<S : Any> internal constructor(
 	val name: String,
 	val initialState: S,

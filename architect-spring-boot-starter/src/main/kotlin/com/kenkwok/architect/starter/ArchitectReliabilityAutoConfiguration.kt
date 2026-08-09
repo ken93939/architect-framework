@@ -35,6 +35,11 @@ import org.springframework.boot.hibernate.autoconfigure.HibernateJpaAutoConfigur
 @EntityScan(basePackageClasses = [OutboxEntity::class])
 @EnableJpaRepositories(basePackageClasses = [OutboxJpaRepository::class])
 @ConditionalOnBean(EntityManagerFactory::class, PlatformTransactionManager::class)
+/**
+ * Registers the framework's JPA stores, reliable messaging boundaries, workers, cryptography,
+ * reconciliation, and maintenance when a JPA transaction manager is available. Security controls
+ * are enabled by default and deliberately fail startup when required key material is missing.
+ */
 class ArchitectReliabilityAutoConfiguration {
 	@Bean
 	@ConditionalOnMissingBean

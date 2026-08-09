@@ -8,6 +8,10 @@ import javax.crypto.Cipher
 import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
 
+/**
+ * Protects persisted sensitive values with AES-256-GCM. The purpose string is authenticated data,
+ * preventing ciphertext copied from one record type or key from being accepted in another.
+ */
 class AesGcmSensitiveDataProtector(keyBase64: String, private val keyId: String) : SensitiveDataProtector {
 	private val keyBytes = runCatching { Base64.getDecoder().decode(keyBase64) }
 		.getOrElse { throw IllegalArgumentException("Data-protection key must be valid Base64", it) }

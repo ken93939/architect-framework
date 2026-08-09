@@ -16,6 +16,11 @@ data class ClaimedOutboxMessage(
 	val leaseToken: UUID,
 )
 
+/**
+ * Persists signed event envelopes in the transactional outbox and manages publisher leases.
+ * Claiming never deletes a message: a crashed relay loses its lease and another replica can
+ * safely republish the same immutable event ID.
+ */
 class JpaOutboxStore(
 	private val repository: OutboxJpaRepository,
 	private val codec: EventEnvelopeCodec,

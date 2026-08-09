@@ -16,6 +16,7 @@ import java.io.ByteArrayOutputStream
 import java.time.Instant
 import java.util.UUID
 
+/** Demonstrates committing a JPA aggregate and its `ticket.reserved` outbox event atomically. */
 @Service
 class TicketService(
 	private val repository: TicketReservationRepository,

@@ -10,6 +10,11 @@ import java.time.Duration
 import java.time.Instant
 import java.util.UUID
 
+/**
+ * JPA implementation of request idempotency using a short ownership lease transaction.
+ * The lease prevents two first requests from executing concurrently; the business result,
+ * domain mutation, and response completion then commit atomically in the main transaction.
+ */
 class JpaIdempotencyExecutor(
 	private val repository: IdempotencyJpaRepository,
 	private val transactions: TransactionTemplate,

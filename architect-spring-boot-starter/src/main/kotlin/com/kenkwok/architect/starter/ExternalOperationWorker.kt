@@ -7,6 +7,11 @@ import org.slf4j.LoggerFactory
 import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.transaction.support.TransactionTemplate
 
+/**
+ * Executes external intents without holding a database transaction across the network call.
+ * Ambiguous responses trigger status lookup; unresolved outcomes create a reconciliation case
+ * instead of risking an unsafe retry.
+ */
 class ExternalOperationWorker(
 	private val store: JpaExternalOperationStore,
 	private val adapters: Map<String, ReliableExternalOperationAdapter>,

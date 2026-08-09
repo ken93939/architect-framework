@@ -9,6 +9,7 @@ import org.springframework.stereotype.Component
 import java.util.UUID
 import kotlin.reflect.KClass
 
+/** Routes ticketing events through inbox deduplication before applying local saga transitions. */
 @Component
 class TicketPurchaseSagaListeners(
 	private val dispatcher: ReliableKafkaDispatcher,

@@ -7,6 +7,11 @@ import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.transaction.support.TransactionTemplate
 import java.util.concurrent.TimeUnit
 
+/**
+ * Polls committed outbox rows and publishes them to Kafka outside the business transaction.
+ * Kafka acknowledgement is recorded afterward, so the only ambiguous failure produces a
+ * duplicate delivery rather than a lost committed event.
+ */
 class OutboxRelay(
 	private val store: JpaOutboxStore,
 	private val transactions: TransactionTemplate,

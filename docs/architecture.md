@@ -1,5 +1,30 @@
 # Architecture decisions
 
+## System overview
+
+The framework coordinates state through local PostgreSQL transactions and durable asynchronous work. PostgreSQL is authoritative for each service; Kafka and external systems converge through idempotent processing, retries, compensation, and reconciliation.
+
+```mermaid
+flowchart LR
+    Client[API client] -->|OAuth2 + mTLS| Service[Application service]
+    Service -->|single JPA transaction| PostgreSQL[(PostgreSQL)]
+    PostgreSQL --> Domain[Domain state]
+    PostgreSQL --> Outbox[Outbox events]
+    PostgreSQL --> Operations[External operation intents]
+    PostgreSQL --> Saga[Saga participant state]
+
+    Relay[Outbox relay] -->|claim leased rows| Outbox
+    Relay -->|signed Avro events| Kafka[(Kafka)]
+    Kafka --> Consumer[Reliable consumer]
+    Consumer -->|inbox + business changes| PostgreSQL
+
+    Worker[External operation worker] -->|claim leased intent| Operations
+    Worker -->|idempotency key + mTLS/OAuth2| External[External system]
+    External -->|result or status lookup| Worker
+    Reconciler[Reconciler] --> PostgreSQL
+    Reconciler --> External
+```
+
 ## Consistency model
 
 The framework uses local ACID transactions plus asynchronous convergence. XA/2PC is excluded because Kafka and arbitrary external HTTP APIs cannot provide a shared, dependable atomic transaction. Delivery is at least once and business effects are made idempotent.
@@ -8,13 +33,107 @@ The outbox relay claims rows with PostgreSQL `FOR UPDATE SKIP LOCKED` and a leas
 
 Runtime persistence is implemented with Spring Data JPA repositories and managed entities. Lock-aware JPQL repository methods use pessimistic write locks with the JPA skip-locked timeout hint. Flyway SQL remains the authoritative, reviewable database schema; Hibernate must validate rather than generate production schemas.
 
+### Transactional outbox flow
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant API as Controller / listener
+    participant TX as ReliableTransaction
+    participant DB as PostgreSQL
+    participant Relay as OutboxRelay
+    participant Kafka
+
+    API->>TX: execute business operation
+    TX->>DB: persist aggregate with JPA
+    TX->>DB: persist signed outbox event
+    alt transaction succeeds
+        DB-->>TX: commit both records
+        TX-->>API: return result
+    else transaction fails
+        DB-->>TX: roll back both records
+        TX-->>API: propagate failure
+    end
+
+    Relay->>DB: claim available rows with lock + lease
+    DB-->>Relay: claimed event batch
+    Relay->>Kafka: publish using aggregate ID as key
+    Kafka-->>Relay: acknowledgement
+    Relay->>DB: mark event PUBLISHED
+    Note over Relay,DB: Crash after Kafka acknowledgement leaves the row leased.<br/>Lease expiry causes safe duplicate publication, never silent loss.
+```
+
+### Idempotent consumer flow
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Kafka
+    participant Dispatcher as ReliableKafkaDispatcher
+    participant Inbox as Inbox repository
+    participant Handler as Business handler
+    participant DB as PostgreSQL
+
+    Kafka->>Dispatcher: deliver signed Avro envelope
+    Dispatcher->>Dispatcher: decode and verify signature
+    Dispatcher->>Inbox: check consumer name + event ID
+    alt first delivery
+        Inbox->>DB: insert inbox record
+        Dispatcher->>Handler: invoke inside same transaction
+        Handler->>DB: persist business state and outbox events
+        Inbox->>DB: set processed timestamp
+        DB-->>Kafka: commit before offset progresses
+    else duplicate delivery
+        Inbox-->>Dispatcher: existing record
+        Dispatcher-->>Kafka: acknowledge without invoking handler
+    else handler fails
+        DB-->>Dispatcher: roll back inbox and business changes
+        Dispatcher-->>Kafka: retry, then quarantine after limit
+    end
+```
+
+## External systems
+
 External operations use the same principle: persist intent, invoke outside the transaction with a stable idempotency key, then persist the outcome. Network ambiguity triggers status lookup. Unresolved ambiguity creates a durable reconciliation case rather than a blind retry.
+
+```mermaid
+stateDiagram-v2
+    [*] --> PENDING: Persist operation intent
+    PENDING --> IN_PROGRESS: Worker obtains lease
+    RETRYABLE --> IN_PROGRESS: Retry after backoff
+    IN_PROGRESS --> SUCCEEDED: Authoritative success
+    IN_PROGRESS --> RETRYABLE: Known-safe retry
+    IN_PROGRESS --> FAILED: Definitive rejection
+    IN_PROGRESS --> STATUS_LOOKUP: Timeout / connection loss
+    STATUS_LOOKUP --> SUCCEEDED: Remote state confirms success
+    STATUS_LOOKUP --> RETRYABLE: Remote confirms no effect
+    STATUS_LOOKUP --> MANUAL_REVIEW: Outcome remains ambiguous
+    RETRYABLE --> MANUAL_REVIEW: Retry limit exhausted
+    MANUAL_REVIEW --> [*]: Operator resolves with evidence
+    SUCCEEDED --> [*]
+    FAILED --> [*]
+```
 
 ## Choreography
 
 Each service owns its saga participant state. Typed definitions map an event class and current state to a transition and durable emitted events. Deadline actions run under a row lock and clear the deadline in the same transaction as their emitted compensation event. A separate projection may show global progress but is never authoritative.
 
 Business teams own semantic compensation. The framework guarantees durable invocation, not that a compensation can reverse real-world effects.
+
+```mermaid
+flowchart TD
+    Event[Verified domain event] --> Inbox{Already processed?}
+    Inbox -->|Yes| Stop[No business effect]
+    Inbox -->|No| State[Lock local saga state]
+    State --> Transition{Valid transition?}
+    Transition -->|No| Ignore[Leave state unchanged]
+    Transition -->|Yes| Apply[Apply transition]
+    Apply --> Emit[Persist commands/events in outbox]
+    Apply --> Deadline[Set or clear durable deadline]
+    Deadline --> Commit[Commit inbox, saga, and outbox together]
+    Timer[Deadline worker] -->|expired state| Compensate[Persist compensation event]
+    Compensate --> Commit
+```
 
 ## Event contracts
 

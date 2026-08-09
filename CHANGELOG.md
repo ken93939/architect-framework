@@ -10,6 +10,7 @@ All notable changes to this project are documented here. The project currently u
 - Added pessimistic JPA worker claiming with skip-locked hints, optimistic saga/domain versions, and lease-based idempotency ownership.
 - Kept Flyway SQL as the authoritative production schema and JPA tests on Hibernate-generated H2 schemas.
 - Split multi-type source files and reorganized the ticketing example into conventional MVC/domain/configuration/saga packages.
+- Added Mermaid architecture flows for topology, outbox delivery, inbox deduplication, external-operation recovery, and saga compensation, plus reliability-focused KDoc on critical classes.
 
 ### Added
 

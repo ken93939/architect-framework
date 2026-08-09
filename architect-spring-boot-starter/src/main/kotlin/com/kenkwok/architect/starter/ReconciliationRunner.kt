@@ -6,6 +6,10 @@ import io.micrometer.core.instrument.MeterRegistry
 import org.slf4j.LoggerFactory
 import org.springframework.scheduling.annotation.Scheduled
 
+/**
+ * Periodically runs application reconcilers, records metrics, applies explicitly safe repairs,
+ * and persists ambiguous drift for operator review.
+ */
 class ReconciliationRunner(
 	private val reconcilers: List<Reconciler<*>>,
 	private val meters: MeterRegistry,

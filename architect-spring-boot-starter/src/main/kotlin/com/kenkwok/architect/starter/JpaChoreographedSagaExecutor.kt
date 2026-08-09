@@ -9,6 +9,11 @@ import java.time.Instant
 import java.util.UUID
 import kotlin.reflect.KClass
 
+/**
+ * Applies one saga transition while holding a pessimistic lock on the local saga instance.
+ * State changes and commands emitted by the transition are committed together, making duplicate
+ * or concurrent event handling deterministic.
+ */
 class JpaChoreographedSagaExecutor(
 	private val repository: SagaJpaRepository,
 	private val transactions: TransactionTemplate,
