@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The project currently u
 
 ### Changed
 
+- Audited documentation against the implementation, clarified concurrent-relay ordering, transport-security ownership, Schema Registry boundaries, and current single-key rotation limitations.
+- Added a complete starter and ticketing-example configuration reference plus concrete metrics, rollout, retention, and quarantine-topic guidance.
 - Replaced runtime `JdbcTemplate` SQL with Spring Data JPA entities and repositories across outbox, inbox, idempotency, saga, external-operation, reconciliation, maintenance, and ticketing persistence.
 - Added pessimistic JPA worker claiming with skip-locked hints, optimistic saga/domain versions, and lease-based idempotency ownership.
 - Kept Flyway SQL as the authoritative production schema and JPA tests on Hibernate-generated H2 schemas.
@@ -35,3 +37,6 @@ All notable changes to this project are documented here. The project currently u
 
 - Execute the documented fault-injection suite against real PostgreSQL, Kafka, Schema Registry, and controlled external HTTP services.
 - Bind Schema Registry authentication and compatibility policy to the target platform's managed registry.
+- Add multi-key verification/decryption for zero-downtime cryptographic key rotation.
+- Add explicit OAuth2 audience validation to the ticketing example and certify it with invalid-audience tests.
+- Certify or implement aggregate-aware relay serialization if an application requires database-commit order per aggregate.

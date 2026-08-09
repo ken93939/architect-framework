@@ -29,7 +29,9 @@ flowchart LR
 
 The framework uses local ACID transactions plus asynchronous convergence. XA/2PC is excluded because Kafka and arbitrary external HTTP APIs cannot provide a shared, dependable atomic transaction. Delivery is at least once and business effects are made idempotent.
 
-The outbox relay claims rows with PostgreSQL `FOR UPDATE SKIP LOCKED` and a lease. It waits for Kafka acknowledgement before marking a row published. If a pod stops between those actions, the lease expires and another pod republishes the same event ID. Consumers atomically insert `(consumer_name, event_id)` before applying business changes, so that duplicate is harmless.
+The outbox relay claims rows through a pessimistic JPA write lock with the PostgreSQL skip-locked timeout hint and a lease. It waits for Kafka acknowledgement before marking a row published. If a pod stops between those actions, the lease expires and another pod republishes the same event ID. Consumers atomically insert `(consumer_name, event_id)` before applying database changes, so that duplicate is harmless.
+
+Aggregate IDs are Kafka keys, which preserves Kafka partition append order after publication. Claiming is concurrent across relay replicas, however, and does not serialize rows by aggregate. Consequently, the framework does not promise that database commit order becomes Kafka append order. Consumers use `aggregateVersion` to detect stale or out-of-order events; a system requiring strict publication order must add aggregate-aware serialization or constrain publishing concurrency and certify it under failure.
 
 Runtime persistence is implemented with Spring Data JPA repositories and managed entities. Lock-aware JPQL repository methods use pessimistic write locks with the JPA skip-locked timeout hint. Flyway SQL remains the authoritative, reviewable database schema; Hibernate must validate rather than generate production schemas.
 
@@ -137,8 +139,18 @@ flowchart TD
 
 ## Event contracts
 
-The framework envelope is Avro and carries event, aggregate, causation, correlation, trace, producer, and signature metadata. Business payloads must also be Avro and registered under an owning team's subject. Compatibility is backward by default. Aggregate IDs are Kafka keys; event IDs are immutable deduplication identities.
+The framework envelope is Avro and carries event, aggregate, causation, correlation, trace, producer, and signature metadata. The current codec embeds its envelope schema and emits raw Avro bytes; it does not implement Schema Registry wire framing. Application teams must define and register business-payload schemas, enforce backward compatibility in CI and the target registry, and configure registry authentication in their integration layer. Event IDs are immutable deduplication identities.
 
 ## Security boundaries
 
-Use mTLS to authenticate workloads at transport level and OAuth2 scopes for API authorization. Kafka and Schema Registry use distinct least-privilege workload principals. HMAC signatures detect payload or metadata tampering after publication; key IDs support rotation. Logs contain IDs and fingerprints, never raw secrets or sensitive payloads.
+The starter provides HMAC verification and AES-256-GCM protection for persisted framework values; it does not configure application transport or API security. Deployments must authenticate workloads with mTLS, validate OAuth2 issuer, audience, expiry, and scopes, and give Kafka and Schema Registry distinct least-privilege principals. The ticketing example configures resource-server issuer validation and the `ticket.write` scope, but it does not add an audience validator.
+
+HMAC signatures detect payload or metadata tampering after publication. The current signer and data protector each accept one configured key ID, so rolling verification/decryption across old and new keys is not yet supported. Key material must remain recoverable for at least as long as signed messages can be replayed and protected rows are retained. Logs contain IDs and fingerprints, never raw secrets or sensitive payloads.
+
+## Explicit non-guarantees
+
+- No XA/2PC or end-to-end exactly-once delivery across PostgreSQL, Kafka, and external APIs.
+- No global ordering, and no strict outbox commit-order guarantee with concurrent relay workers.
+- No automatic correctness for non-database side effects inside a consumer handler.
+- No built-in Schema Registry client, OpenTelemetry pipeline, OAuth audience validator, certificate lifecycle, or multi-key rotation key ring.
+- No semantic guarantee that compensation reverses a real-world action; the application owns that decision.

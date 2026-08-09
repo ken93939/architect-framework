@@ -4,7 +4,7 @@ This guide is the minimum path for a Spring Boot service to adopt Architect Fram
 
 ## 1. Add the starter and infrastructure
 
-Depend on `architect-spring-boot-starter`. Provide PostgreSQL, Kafka, Schema Registry, OAuth2 workload identity, mTLS certificates, a signing secret, and a separate Base64-encoded 32-byte data-protection key. Apply the starter's Flyway migration before accepting traffic.
+Depend on `architect-spring-boot-starter`. Provide PostgreSQL, Kafka, Schema Registry integration for business schemas, OAuth2 workload identity, mTLS certificates, a signing secret, and a separate Base64-encoded 32-byte data-protection key. Apply the starter's Flyway migration before accepting traffic. Use `docs/configuration-reference.md` as the property and prerequisite checklist.
 
 Application aggregates should use Spring Data JPA repositories. The starter automatically registers its own entities and repositories; the application remains responsible for scanning its domain entity/repository packages. Do not bypass `ReliableTransaction` with direct SQL or publish business events directly from JPA callbacks.
 
@@ -47,7 +47,7 @@ Throw on invalid event types or payloads. The configured error handler retries a
 
 Use Avro for business payloads and register schemas under a subject owned by the producing team. Run `AvroContractCompatibility.requireBackwardCompatible` in contract tests and enforce backward compatibility in Schema Registry. Never reuse an event type for a different meaning.
 
-Populate the framework envelope with an immutable event ID, aggregate ID/version, producer, correlation and causation IDs, and trace context. Consumers must tolerate duplicates and should reject invalid aggregate-version transitions.
+Populate the framework envelope with an immutable event ID, aggregate ID/version, producer, correlation and causation IDs, and trace context. Consumers must tolerate duplicates and reject, defer, or reconcile invalid aggregate-version transitions. Aggregate partitioning does not guarantee outbox database-commit order when relay workers run concurrently.
 
 ## 5. Call external systems durably
 
@@ -76,3 +76,4 @@ Before production rollout:
 - Verify topic ACLs, OAuth scopes/audiences, certificate rotation, Schema Registry compatibility, signing-key rotation, and data-protection key recovery.
 - Confirm dashboards and runbooks identify the owning application and correlation ID without exposing payload data.
 - Roll out consumers that understand new event versions before producers emit them.
+- Verify that inbox retention exceeds the maximum Kafka replay window and that old signing/data-protection keys remain available for all retained data. The current implementation supports only one active key, so a zero-downtime key rotation requires a framework key-ring enhancement before rollout.

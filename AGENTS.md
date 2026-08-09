@@ -8,7 +8,7 @@ Preserve these invariants in every change:
 
 - Domain mutations and their outbox events commit in one database transaction.
 - Kafka delivery is at least once; consumers obtain effectively-once business effects through atomic inbox deduplication.
-- Event IDs are immutable. Aggregate IDs are Kafka partition keys, so ordering exists only per aggregate.
+- Event IDs are immutable. Aggregate IDs are Kafka partition keys. Kafka preserves broker append order within that partition, but concurrent relay instances do not by themselves guarantee outbox commit order; consumers must validate `aggregateVersion`.
 - Network calls never execute while a database transaction is held open.
 - State-changing external calls require a stable idempotency key and status lookup. Ambiguous results must be reconciled or sent to manual review before retrying.
 - Saga transitions, emitted events, compensation requests, and deadlines are durable local transactions.
@@ -21,7 +21,7 @@ This is a Gradle multi-module project using Kotlin 2.3, Spring Boot 4.1, and Jav
 - `architect-core`: transport-neutral public contracts under `com.kenkwok.architect.core`. Keep this module free of Spring, JDBC, and Kafka dependencies.
 - `architect-spring-boot-starter`: Spring Data JPA/PostgreSQL, Kafka, Avro, security, scheduling, metrics, and autoconfiguration under `com.kenkwok.architect.starter`.
 - `ticketing-example`: executable reference application under `com.kenkwok.architect.example`, organized into `controller`, `service`, `repository`, `domain`, `configuration`, and `saga` packages.
-- `docs`: architecture, adoption, operations, and failure-certification guidance.
+- `docs`: architecture, configuration, adoption, operations, and failure-certification guidance.
 
 Tests mirror production packages under each module's `src/test/kotlin`. Flyway migrations live in the owning module's `src/main/resources/db/migration`. Never edit an already released migration; append a new version instead. Generated `build/` directories must not be committed.
 
@@ -71,7 +71,9 @@ Use fast unit/H2 tests for isolated behavior and Testcontainers with real Postgr
 
 ## Security and Data Handling
 
-Security controls are fail-closed by default. Event signing and AES-256-GCM protection require externally supplied keys. HTTP and Kafka transports use mTLS; APIs additionally validate short-lived OAuth2 tokens, audience, and scopes. Use separate least-privilege identities for database, Kafka, Schema Registry, and external systems.
+Security controls are fail-closed by default. Event signing and AES-256-GCM protection require externally supplied keys. The starter secures persisted messages but does not configure application or platform transport security. Production applications must configure HTTP and Kafka mTLS, short-lived OAuth2 tokens, explicit issuer and audience validation, and scopes. The example configures issuer validation and the `ticket.write` scope; audience validation remains an application responsibility. Use separate least-privilege identities for database, Kafka, Schema Registry, and external systems.
+
+The current signing and data-protection implementations each load one active key. A key ID in the encoded value supports diagnosis but is not a multi-key key ring. Do not document zero-downtime key rotation as supported until verification can accept old and new keys concurrently. Never remove a data-protection key while retained rows still require it.
 
 Never commit secrets, certificates, tokens, raw production payloads, or machine-specific settings. Never log sensitive request/response bodies. Business events must not contain credentials, payment data, or unrestricted PII. New persisted sensitive fields must use `SensitiveDataProtector` with a purpose string that prevents ciphertext swapping.
 
@@ -79,6 +81,6 @@ Do not silently skip invalid signatures, deserialization failures, poison messag
 
 ## Documentation and Pull Requests
 
-Update `README.md`, `docs/adoption-guide.md`, architecture decisions, operations guidance, and `CHANGELOG.md` when public behavior or operational requirements change. Pull requests must state the consistency/security impact, database and event-schema changes, backward compatibility, verification performed, and any required rollout order.
+Treat documentation claims as part of the public contract. Update `README.md`, `docs/configuration-reference.md`, `docs/adoption-guide.md`, architecture decisions, operations guidance, and `CHANGELOG.md` when public behavior, defaults, metrics, configuration, or operational requirements change. Keep property names and defaults synchronized with `ArchitectProperties`, and distinguish starter behavior from example and platform configuration. Pull requests must state the consistency/security impact, database and event-schema changes, backward compatibility, verification performed, and any required rollout order.
 
 Use focused imperative commits such as `Add external operation lease recovery` or Conventional Commit prefixes. Do not combine framework API changes, migrations, and unrelated cleanup without a clear reason.
