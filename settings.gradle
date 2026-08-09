@@ -1,1 +1,5 @@
 rootProject.name = 'architect-framework'
+
+include 'architect-core'
+include 'architect-spring-boot-starter'
+include 'ticketing-example'

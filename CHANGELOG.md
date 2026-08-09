@@ -1,0 +1,34 @@
+# Changelog
+
+All notable changes to this project are documented here. The project currently uses pre-release version `0.1.0-SNAPSHOT`.
+
+## Unreleased
+
+### Changed
+
+- Replaced runtime `JdbcTemplate` SQL with Spring Data JPA entities and repositories across outbox, inbox, idempotency, saga, external-operation, reconciliation, maintenance, and ticketing persistence.
+- Added pessimistic JPA worker claiming with skip-locked hints, optimistic saga/domain versions, and lease-based idempotency ownership.
+- Kept Flyway SQL as the authoritative production schema and JPA tests on Hibernate-generated H2 schemas.
+
+### Added
+
+- Split the repository into `architect-core`, `architect-spring-boot-starter`, and `ticketing-example` modules.
+- Added transactional PostgreSQL outbox/inbox persistence and a lease-based Kafka polling relay.
+- Added idempotent API execution with request-fingerprint conflict detection and protected cached responses.
+- Added durable external-operation intents, crash-recoverable leases, status lookup after ambiguous responses, bounded retries, and manual reconciliation cases.
+- Added a typed choreographed-saga DSL, durable participant state, compensation events, and deadline processing.
+- Added Avro event envelopes, backward-compatibility validation, per-aggregate partitioning, HMAC-SHA256 signatures, and Kafka quarantine handling.
+- Added AES-256-GCM protection for sensitive persisted framework values with key IDs and purpose-bound authenticated encryption.
+- Added Spring Boot autoconfiguration, Flyway migrations, Micrometer metrics, retention maintenance, and reconciliation extension points.
+- Added an OAuth2/mTLS ticketing example demonstrating reservation, payment, issuance, timeout, and compensation flows.
+- Added architecture, adoption, operations, and contributor guidance.
+
+### Verification
+
+- Added tests for transaction commit/rollback atomicity, Avro round trips and compatibility, signature tampering, data-protection purpose isolation, saga validation, and starter autoconfiguration.
+- Verified with `./gradlew clean build` on Java 21.
+
+### Known production-certification work
+
+- Execute the documented fault-injection suite against real PostgreSQL, Kafka, Schema Registry, and controlled external HTTP services.
+- Bind Schema Registry authentication and compatibility policy to the target platform's managed registry.

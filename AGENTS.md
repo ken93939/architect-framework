@@ -1,32 +1,78 @@
 # Repository Guidelines
 
-## Project Structure & Module Organization
+## Purpose and Non-Negotiable Guarantees
 
-This is a Kotlin 2.3/Spring Boot 4.1 application built with Gradle and Java 21. Production code lives under `src/main/kotlin/com/kenkwok/architect_framework/`; keep new classes within that base package and organize larger features into focused packages such as `controller`, `service`, `repository`, and `domain`. Runtime configuration belongs in `src/main/resources/application.properties`. Tests mirror the production package tree under `src/test/kotlin`. Generated output is written to `build/` and must not be committed.
+This repository provides a Kotlin/Spring Boot framework for reliable operations spanning PostgreSQL, Kafka, and external APIs. It implements local ACID transactions plus eventual convergence; never describe it as an XA transaction or an end-to-end exactly-once system.
 
-## Build, Test, and Development Commands
+Preserve these invariants in every change:
 
-Use the checked-in Gradle wrapper so contributors run the same Gradle version:
+- Domain mutations and their outbox events commit in one database transaction.
+- Kafka delivery is at least once; consumers obtain effectively-once business effects through atomic inbox deduplication.
+- Event IDs are immutable. Aggregate IDs are Kafka partition keys, so ordering exists only per aggregate.
+- Network calls never execute while a database transaction is held open.
+- State-changing external calls require a stable idempotency key and status lookup. Ambiguous results must be reconciled or sent to manual review before retrying.
+- Saga transitions, emitted events, compensation requests, and deadlines are durable local transactions.
+- Application teams define business compensation; the framework only guarantees its durable execution.
 
-- `./gradlew bootRun` starts the application locally with Spring Boot DevTools.
-- `./gradlew test` runs the JUnit 5 test suite.
-- `./gradlew build` compiles, tests, and packages the application.
-- `./gradlew clean` removes generated build artifacts.
+## Project Structure
 
-On Windows, use `gradlew.bat` in place of `./gradlew`.
+This is a Gradle multi-module project using Kotlin 2.3, Spring Boot 4.1, and Java 21:
 
-## Coding Style & Naming Conventions
+- `architect-core`: transport-neutral public contracts under `com.kenkwok.architect.core`. Keep this module free of Spring, JDBC, and Kafka dependencies.
+- `architect-spring-boot-starter`: Spring Data JPA/PostgreSQL, Kafka, Avro, security, scheduling, metrics, and autoconfiguration under `com.kenkwok.architect.starter`.
+- `ticketing-example`: executable reference application under `com.kenkwok.architect.example`.
+- `docs`: architecture, adoption, operations, and failure-certification guidance.
 
-Follow standard Kotlin conventions and the existing tab-based indentation. Use `PascalCase` for classes, `camelCase` for functions and properties, and lowercase package names. Prefer concise, immutable Kotlin (`val`, data classes, null-safe APIs) and constructor injection for Spring dependencies. Keep controllers thin, business logic in services, and persistence concerns in repositories. The compiler uses strict JSR-305 nullability; address nullability warnings rather than suppressing them. No standalone formatter or linter is currently configured, so match nearby code and use IDE Kotlin formatting.
+Tests mirror production packages under each module's `src/test/kotlin`. Flyway migrations live in the owning module's `src/main/resources/db/migration`. Never edit an already released migration; append a new version instead. Generated `build/` directories must not be committed.
 
-## Testing Guidelines
+## Build and Development Commands
 
-Tests use JUnit 5, Kotlin Test, and Spring Boot test support. Name test classes after the subject, ending in `Tests` (for example, `OrderServiceTests`). Use descriptive backtick-style test function names when helpful. Prefer fast unit tests for isolated logic; use `@SpringBootTest` only when the full application context is required. Run `./gradlew test` before opening a pull request. No coverage threshold is currently enforced, but new behavior and bug fixes should include focused tests.
+Use the checked-in Gradle wrapper:
 
-## Commit & Pull Request Guidelines
+- `./gradlew test` runs all tests.
+- `./gradlew clean build` performs the required full verification.
+- `./gradlew :architect-core:test` runs contract/DSL tests.
+- `./gradlew :architect-spring-boot-starter:test` runs starter and persistence-boundary tests.
+- `./gradlew :ticketing-example:bootRun` starts the example after its required environment and infrastructure are configured.
 
-Git history is unavailable in this checkout, so use short, imperative commit subjects such as `Add order validation` or Conventional Commit prefixes such as `fix:` and `feat:` when appropriate. Keep commits focused. Pull requests should explain the change and rationale, list verification performed, and link related issues. Include screenshots or sample requests/responses for visible UI or API changes, and call out configuration or schema changes explicitly.
+On Windows, use `gradlew.bat`. A production certification also requires the PostgreSQL/Kafka/Schema Registry fault scenarios in `docs/operations.md`; a green unit build alone is insufficient for a release.
 
-## Security & Configuration
+## Coding and API Conventions
 
-Do not commit secrets, credentials, or machine-specific settings. Supply sensitive values through environment variables or an ignored local configuration file, and document any required variables in the pull request.
+Follow standard Kotlin naming and the repository's tab indentation. Prefer immutable values, explicit interfaces, constructor injection, strict null safety, and small typed APIs. Avoid reflection-heavy annotations, hidden thread-local state, and magic retries. Framework defaults should be safe, observable, bounded, and overridable through explicit extension points.
+
+Keep `architect-core` backward compatible. Treat changes to event envelopes, saga DSL types, external-operation contracts, public exceptions, and database schema as public API changes. Document compatibility impact and add migration guidance.
+
+Use UTC `Instant`, UUID event/correlation IDs, bounded error text, and deterministic request fingerprints. Do not introduce global event ordering assumptions. Database workers must use leases or row locks that recover safely after a pod crash.
+
+Runtime persistence uses Spring Data JPA entities and repositories. Do not introduce `JdbcTemplate`, native SQL, or direct connection handling into application/runtime code. JPQL is acceptable for lock-aware repository queries that cannot be expressed safely as derived methods. Keep PostgreSQL DDL in Flyway, keep Hibernate schema generation disabled outside tests, and ensure entity mappings remain compatible with the migrations.
+
+## Testing Requirements
+
+Name test classes with the `Tests` suffix and use descriptive backtick test names. Every reliability change needs tests for both the success path and its critical failure boundary.
+
+At minimum, cover relevant cases from this list:
+
+- Transaction rollback between domain mutation and outbox creation.
+- Crash ambiguity before/after Kafka acknowledgement or external response.
+- Duplicate, concurrent, and out-of-order delivery.
+- Lease expiry and takeover by another worker.
+- Idempotency-key payload mismatch.
+- Saga timeout and compensation failure.
+- Signature tampering, encryption purpose mismatch, incompatible Avro schemas, and unauthorized access.
+
+Use fast unit/H2 tests for isolated behavior and Testcontainers with real PostgreSQL/Kafka for SQL dialect, locking, and integration semantics. Never weaken production SQL merely to satisfy H2.
+
+## Security and Data Handling
+
+Security controls are fail-closed by default. Event signing and AES-256-GCM protection require externally supplied keys. HTTP and Kafka transports use mTLS; APIs additionally validate short-lived OAuth2 tokens, audience, and scopes. Use separate least-privilege identities for database, Kafka, Schema Registry, and external systems.
+
+Never commit secrets, certificates, tokens, raw production payloads, or machine-specific settings. Never log sensitive request/response bodies. Business events must not contain credentials, payment data, or unrestricted PII. New persisted sensitive fields must use `SensitiveDataProtector` with a purpose string that prevents ciphertext swapping.
+
+Do not silently skip invalid signatures, deserialization failures, poison messages, exhausted retries, or irreconcilable external state. Quarantine or create a durable reconciliation case with enough nonsensitive metadata for an operator.
+
+## Documentation and Pull Requests
+
+Update `README.md`, `docs/adoption-guide.md`, architecture decisions, operations guidance, and `CHANGELOG.md` when public behavior or operational requirements change. Pull requests must state the consistency/security impact, database and event-schema changes, backward compatibility, verification performed, and any required rollout order.
+
+Use focused imperative commits such as `Add external operation lease recovery` or Conventional Commit prefixes. Do not combine framework API changes, migrations, and unrelated cleanup without a clear reason.

@@ -1,0 +1,180 @@
+package com.kenkwok.architect.starter
+
+import com.kenkwok.architect.core.IdempotencyExecutor
+import com.kenkwok.architect.core.ChoreographedSagaDefinition
+import com.kenkwok.architect.core.Reconciler
+import com.kenkwok.architect.core.ReliableExternalOperationAdapter
+import com.kenkwok.architect.core.ReliableTransaction
+import io.micrometer.core.instrument.MeterRegistry
+import org.springframework.boot.autoconfigure.AutoConfiguration
+import org.springframework.boot.autoconfigure.AutoConfigureAfter
+import org.springframework.boot.autoconfigure.condition.ConditionalOnBean
+import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
+import org.springframework.boot.context.properties.EnableConfigurationProperties
+import org.springframework.context.annotation.Bean
+import org.springframework.boot.persistence.autoconfigure.EntityScan
+import org.springframework.data.jpa.repository.config.EnableJpaRepositories
+import org.springframework.kafka.core.KafkaTemplate
+import org.springframework.kafka.listener.CommonErrorHandler
+import org.springframework.kafka.listener.DeadLetterPublishingRecoverer
+import org.springframework.kafka.listener.DefaultErrorHandler
+import org.springframework.util.backoff.FixedBackOff
+import org.apache.kafka.common.TopicPartition
+import org.springframework.scheduling.annotation.EnableScheduling
+import org.springframework.transaction.PlatformTransactionManager
+import org.springframework.transaction.TransactionDefinition
+import org.springframework.transaction.support.TransactionTemplate
+import jakarta.persistence.EntityManagerFactory
+import org.springframework.boot.hibernate.autoconfigure.HibernateJpaAutoConfiguration
+
+@AutoConfiguration
+@AutoConfigureAfter(HibernateJpaAutoConfiguration::class)
+@EnableScheduling
+@EnableConfigurationProperties(ArchitectProperties::class)
+@EntityScan(basePackageClasses = [OutboxEntity::class])
+@EnableJpaRepositories(basePackageClasses = [OutboxJpaRepository::class])
+@ConditionalOnBean(EntityManagerFactory::class, PlatformTransactionManager::class)
+class ArchitectReliabilityAutoConfiguration {
+	@Bean
+	@ConditionalOnMissingBean
+	fun eventEnvelopeCodec(): EventEnvelopeCodec = AvroEventEnvelopeCodec()
+
+	@Bean
+	@ConditionalOnProperty(prefix = "architect.reliability.signing", name = ["enabled"], havingValue = "true", matchIfMissing = true)
+	fun eventSigner(properties: ArchitectProperties): EventSigner {
+		require(properties.signing.keyId.isNotBlank()) { "architect.reliability.signing.key-id is required" }
+		require(properties.signing.secret.length >= 32) { "architect.reliability.signing.secret must have at least 32 characters" }
+		return HmacSha256EventSigner(properties.signing.secret, properties.signing.keyId)
+	}
+
+	@Bean
+	@ConditionalOnProperty(prefix = "architect.reliability.data-protection", name = ["enabled"], havingValue = "true", matchIfMissing = true)
+	fun sensitiveDataProtector(properties: ArchitectProperties): SensitiveDataProtector =
+		AesGcmSensitiveDataProtector(properties.dataProtection.keyBase64, properties.dataProtection.keyId)
+
+	@Bean
+	fun outboxStore(repository: OutboxJpaRepository, codec: EventEnvelopeCodec, signer: EventSigner?): JpaOutboxStore =
+		JpaOutboxStore(repository, codec, signer)
+
+	@Bean
+	fun reliableTransaction(
+		transactionManager: PlatformTransactionManager,
+		store: JpaOutboxStore,
+	): ReliableTransaction = SpringReliableTransaction(TransactionTemplate(transactionManager), store)
+
+	@Bean
+	fun reliableConsumerExecutor(
+		repository: InboxJpaRepository,
+		transactionManager: PlatformTransactionManager,
+		signer: EventSigner?,
+		meters: MeterRegistry,
+	) = ReliableConsumerExecutor(repository, TransactionTemplate(transactionManager), signer, meters)
+
+	@Bean
+	fun reliableKafkaDispatcher(codec: EventEnvelopeCodec, consumer: ReliableConsumerExecutor) =
+		ReliableKafkaDispatcher(codec, consumer)
+
+	@Bean
+	fun idempotencyExecutor(
+		repository: IdempotencyJpaRepository,
+		transactionManager: PlatformTransactionManager,
+		protector: SensitiveDataProtector?,
+		properties: ArchitectProperties,
+	): IdempotencyExecutor {
+		val claimTransactions = TransactionTemplate(transactionManager).apply {
+			propagationBehavior = TransactionDefinition.PROPAGATION_REQUIRES_NEW
+		}
+		return JpaIdempotencyExecutor(
+			repository, TransactionTemplate(transactionManager), claimTransactions, protector, properties.idempotency.leaseDuration,
+		)
+	}
+
+	@Bean
+	fun externalOperationStore(repository: ExternalOperationJpaRepository, protector: SensitiveDataProtector?) =
+		JpaExternalOperationStore(repository, protector)
+
+	@Bean
+	fun sagaExecutor(repository: SagaJpaRepository, transactionManager: PlatformTransactionManager, store: JpaOutboxStore) =
+		JpaChoreographedSagaExecutor(repository, TransactionTemplate(transactionManager), store)
+
+	@Bean
+	@ConditionalOnProperty(prefix = "architect.reliability.saga", name = ["deadlines-enabled"], havingValue = "true", matchIfMissing = true)
+	fun sagaDeadlineWorker(
+		repository: SagaJpaRepository,
+		transactionManager: PlatformTransactionManager,
+		store: JpaOutboxStore,
+		definitions: List<ChoreographedSagaDefinition<*>>,
+		meters: MeterRegistry,
+	) = SagaDeadlineWorker(
+		repository, TransactionTemplate(transactionManager), store, definitions.associateBy { it.name }, meters,
+	)
+
+	@Bean
+	@ConditionalOnBean(KafkaTemplate::class)
+	@ConditionalOnProperty(prefix = "architect.reliability.relay", name = ["enabled"], havingValue = "true", matchIfMissing = true)
+	fun outboxRelay(
+		store: JpaOutboxStore,
+		transactionManager: PlatformTransactionManager,
+		kafka: KafkaTemplate<String, ByteArray>,
+		codec: EventEnvelopeCodec,
+		properties: ArchitectProperties,
+		meters: MeterRegistry,
+	) = OutboxRelay(store, TransactionTemplate(transactionManager), kafka, codec, properties, meters)
+
+	@Bean
+	@ConditionalOnBean(KafkaTemplate::class)
+	@ConditionalOnMissingBean(CommonErrorHandler::class)
+	fun reliableKafkaErrorHandler(
+		kafka: KafkaTemplate<String, ByteArray>,
+		properties: ArchitectProperties,
+	): CommonErrorHandler {
+		val recoverer = DeadLetterPublishingRecoverer(kafka) { record, _ ->
+			TopicPartition("${record.topic()}-quarantine", record.partition())
+		}
+		return DefaultErrorHandler(
+			recoverer,
+			FixedBackOff(properties.consumer.retryInterval.toMillis(), properties.consumer.maxRetries),
+		)
+	}
+
+	@Bean
+	@ConditionalOnProperty(prefix = "architect.reliability.external-operations", name = ["enabled"], havingValue = "true", matchIfMissing = true)
+	fun externalOperationWorker(
+		store: JpaExternalOperationStore,
+		adapters: List<ReliableExternalOperationAdapter>,
+		transactionManager: PlatformTransactionManager,
+		properties: ArchitectProperties,
+		meters: MeterRegistry,
+		cases: JpaReconciliationCaseStore,
+	) = ExternalOperationWorker(
+		store, adapters.associateBy { it.operationType }, TransactionTemplate(transactionManager), properties, meters, cases,
+	)
+
+	@Bean
+	fun reconciliationCaseStore(
+		repository: ReconciliationCaseJpaRepository,
+		transactionManager: PlatformTransactionManager,
+	) = JpaReconciliationCaseStore(repository, TransactionTemplate(transactionManager))
+
+	@Bean
+	@ConditionalOnProperty(prefix = "architect.reliability.reconciliation", name = ["enabled"], havingValue = "true", matchIfMissing = true)
+	fun reconciliationRunner(
+		reconcilers: List<Reconciler<*>>,
+		meters: MeterRegistry,
+		cases: JpaReconciliationCaseStore,
+	) = ReconciliationRunner(reconcilers, meters, cases)
+
+	@Bean
+	@ConditionalOnProperty(prefix = "architect.reliability.maintenance", name = ["enabled"], havingValue = "true", matchIfMissing = true)
+	fun reliabilityMaintenance(
+		outbox: OutboxJpaRepository,
+		inbox: InboxJpaRepository,
+		idempotency: IdempotencyJpaRepository,
+		transactionManager: PlatformTransactionManager,
+		properties: ArchitectProperties,
+		meters: MeterRegistry,
+	) = ReliabilityMaintenance(
+		outbox, inbox, idempotency, TransactionTemplate(transactionManager), properties, meters,
+	)
+}

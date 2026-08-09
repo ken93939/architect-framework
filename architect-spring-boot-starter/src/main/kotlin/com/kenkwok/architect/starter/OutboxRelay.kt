@@ -1,0 +1,42 @@
+package com.kenkwok.architect.starter
+
+import io.micrometer.core.instrument.MeterRegistry
+import org.slf4j.LoggerFactory
+import org.springframework.kafka.core.KafkaTemplate
+import org.springframework.scheduling.annotation.Scheduled
+import org.springframework.transaction.support.TransactionTemplate
+import java.util.concurrent.TimeUnit
+
+class OutboxRelay(
+	private val store: JpaOutboxStore,
+	private val transactions: TransactionTemplate,
+	private val kafka: KafkaTemplate<String, ByteArray>,
+	private val codec: EventEnvelopeCodec,
+	private val properties: ArchitectProperties,
+	private val meters: MeterRegistry,
+) {
+	@Scheduled(fixedDelayString = "\${architect.reliability.relay.fixed-delay:250ms}")
+	fun publishAvailable() {
+		val messages = transactions.execute {
+			store.claim(properties.relay.batchSize, properties.relay.leaseDuration)
+		}.orEmpty()
+		messages.forEach(::publish)
+	}
+
+	private fun publish(message: ClaimedOutboxMessage) {
+		runCatching {
+			kafka.send(message.destination, message.partitionKey, codec.encode(message.event))
+				.get(properties.relay.publishTimeout.toMillis(), TimeUnit.MILLISECONDS)
+			transactions.executeWithoutResult { store.markPublished(message) }
+			meters.counter("architect.outbox.published", "destination", message.destination).increment()
+		}.onFailure { error ->
+			logger.warn("Outbox publish failed id={} destination={} attempt={}", message.id, message.destination, message.attempts, error)
+			transactions.executeWithoutResult { store.markFailed(message, error, properties.relay.maxAttempts) }
+			meters.counter("architect.outbox.failed", "destination", message.destination).increment()
+		}
+	}
+
+	companion object {
+		private val logger = LoggerFactory.getLogger(OutboxRelay::class.java)
+	}
+}
