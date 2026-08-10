@@ -25,6 +25,33 @@ flowchart LR
     Reconciler --> External
 ```
 
+## Source organization
+
+Package boundaries follow capabilities so persistence, coordination, and worker behavior for one reliability concern can be reviewed together:
+
+```text
+architect-core/com/kenkwok/architect/core/
+├── event/             # envelopes, publication, consumption, reliable transaction contracts
+├── idempotency/       # request deduplication contracts and errors
+├── external/          # durable external-operation contracts
+├── saga/              # choreography DSL and transition contracts
+└── reconciliation/    # drift detection and repair contracts
+
+architect-spring-boot-starter/com/kenkwok/architect/starter/
+├── configuration/     # properties and Spring Boot autoconfiguration
+├── messaging/         # Avro envelope encoding and compatibility checks
+├── security/          # event signing and sensitive-value protection
+├── outbox/            # transactional publication persistence and relay
+├── inbox/             # consumer deduplication and Kafka dispatch boundary
+├── idempotency/       # JPA request-idempotency implementation
+├── external/          # external-operation persistence and worker
+├── saga/              # JPA saga state and deadline worker
+├── reconciliation/    # durable cases and reconciliation runner
+└── maintenance/       # retention cleanup
+```
+
+The starter explicitly lists entity and repository base classes in autoconfiguration because capability packages are siblings. The Spring imports resource points to the `configuration` package. Tests mirror these packages, while the ticketing example keeps its MVC/application packages (`controller`, `service`, `repository`, `domain`, `configuration`, and `saga`).
+
 ## Consistency model
 
 The framework uses local ACID transactions plus asynchronous convergence. XA/2PC is excluded because Kafka and arbitrary external HTTP APIs cannot provide a shared, dependable atomic transaction. Delivery is at least once and business effects are made idempotent.

@@ -1,7 +1,7 @@
 package com.kenkwok.architect.example.controller
 
-import com.kenkwok.architect.core.IdempotencyExecutor
-import com.kenkwok.architect.core.IdempotentResult
+import com.kenkwok.architect.core.idempotency.IdempotencyExecutor
+import com.kenkwok.architect.core.idempotency.IdempotentResult
 import com.kenkwok.architect.example.domain.ReserveTicketRequest
 import com.kenkwok.architect.example.service.TicketService
 import org.springframework.http.MediaType

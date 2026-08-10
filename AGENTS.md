@@ -18,8 +18,8 @@ Preserve these invariants in every change:
 
 This is a Gradle multi-module project using Kotlin 2.3, Spring Boot 4.1, and Java 21:
 
-- `architect-core`: transport-neutral public contracts under `com.kenkwok.architect.core`. Keep this module free of Spring, JDBC, and Kafka dependencies.
-- `architect-spring-boot-starter`: Spring Data JPA/PostgreSQL, Kafka, Avro, security, scheduling, metrics, and autoconfiguration under `com.kenkwok.architect.starter`.
+- `architect-core`: transport-neutral public contracts under `com.kenkwok.architect.core`, grouped into `event`, `idempotency`, `external`, `saga`, and `reconciliation`. Keep this module free of Spring, JPA, JDBC, and Kafka dependencies.
+- `architect-spring-boot-starter`: Spring implementations under `com.kenkwok.architect.starter`, grouped by capability (`outbox`, `inbox`, `idempotency`, `external`, `saga`, and `reconciliation`) with cross-cutting `configuration`, `messaging`, `security`, and `maintenance` packages.
 - `ticketing-example`: executable reference application under `com.kenkwok.architect.example`, organized into `controller`, `service`, `repository`, `domain`, `configuration`, and `saga` packages.
 - `docs`: architecture, configuration, adoption, operations, and failure-certification guidance.
 
@@ -46,6 +46,8 @@ Follow standard Kotlin naming and the repository's tab indentation. Prefer immut
 Run `./gradlew ktlintCheck` before submitting a change. The root `.editorconfig` is the authoritative formatting configuration; do not bypass ktlint or hand-maintain conflicting IDE formatting settings.
 
 Keep one primary top-level class or interface per Kotlin file and name the file after it. Small private helpers and tightly local data classes, composite IDs, or status enums may remain with their owning type. In the example application, keep HTTP concerns in `controller`, orchestration in `service`, persistence access in `repository`, entities/API models in `domain`, Spring beans in `configuration`, and event workflow handling in `saga`.
+
+Organize framework code by business capability before technical layer. A capability's entity, repository, store, and worker stay together so its consistency boundary is visible. Put only truly shared transport encoding in `messaging`, cryptography in `security`, and bean wiring/properties in `configuration`. Package declarations must match directories, and tests must mirror the package of the subject under test. When moving an entity or repository, update `@EntityScan`, `@EnableJpaRepositories`, and the Spring autoconfiguration imports resource; compilation alone does not prove runtime discovery.
 
 Keep `architect-core` backward compatible. Treat changes to event envelopes, saga DSL types, external-operation contracts, public exceptions, and database schema as public API changes. Document compatibility impact and add migration guidance.
 

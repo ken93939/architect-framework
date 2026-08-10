@@ -1,9 +1,9 @@
 package com.kenkwok.architect.example.saga
 
-import com.kenkwok.architect.core.ChoreographedSagaDefinition
-import com.kenkwok.architect.core.EventEnvelope
-import com.kenkwok.architect.starter.JpaChoreographedSagaExecutor
-import com.kenkwok.architect.starter.ReliableKafkaDispatcher
+import com.kenkwok.architect.core.event.EventEnvelope
+import com.kenkwok.architect.core.saga.ChoreographedSagaDefinition
+import com.kenkwok.architect.starter.inbox.ReliableKafkaDispatcher
+import com.kenkwok.architect.starter.saga.JpaChoreographedSagaExecutor
 import org.springframework.kafka.annotation.KafkaListener
 import org.springframework.stereotype.Component
 import java.util.UUID

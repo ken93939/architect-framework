@@ -17,8 +17,8 @@ Aggregate ID is used as the Kafka key, so Kafka preserves broker append order fo
 
 ## Modules
 
-- `architect-core`: transport-neutral contracts, event envelope, typed choreography DSL, external-operation and reconciliation SPIs.
-- `architect-spring-boot-starter`: Spring Data JPA/PostgreSQL stores, Avro envelope codec, HMAC verification, Kafka relay/dispatcher, schedulers, metrics, and autoconfiguration.
+- `architect-core`: transport-neutral contracts grouped into `event`, `idempotency`, `external`, `saga`, and `reconciliation` packages.
+- `architect-spring-boot-starter`: capability packages for `outbox`, `inbox`, `idempotency`, `external`, `saga`, and `reconciliation`, supported by focused `configuration`, `messaging`, `security`, and `maintenance` packages.
 - `ticketing-example`: OAuth2/mTLS-oriented reference application showing atomic ticket reservation, idempotent HTTP ingress, event creation, and a choreographed purchase saga.
 
 Applications use `ReliableTransaction` for domain state plus events:

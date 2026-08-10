@@ -1,7 +1,7 @@
 package com.kenkwok.architect.example.service
 
-import com.kenkwok.architect.core.EventEnvelope
-import com.kenkwok.architect.core.ReliableTransaction
+import com.kenkwok.architect.core.event.EventEnvelope
+import com.kenkwok.architect.core.event.ReliableTransaction
 import com.kenkwok.architect.example.domain.ReserveTicketRequest
 import com.kenkwok.architect.example.domain.TicketReservation
 import com.kenkwok.architect.example.domain.TicketReservationEntity

@@ -1,9 +1,9 @@
 package com.kenkwok.architect.example.configuration
 
-import com.kenkwok.architect.core.ChoreographedSagaDefinition
-import com.kenkwok.architect.core.EventEnvelope
-import com.kenkwok.architect.core.SagaActionContext
-import com.kenkwok.architect.core.choreographedSaga
+import com.kenkwok.architect.core.event.EventEnvelope
+import com.kenkwok.architect.core.saga.ChoreographedSagaDefinition
+import com.kenkwok.architect.core.saga.SagaActionContext
+import com.kenkwok.architect.core.saga.choreographedSaga
 import com.kenkwok.architect.example.saga.TicketPurchaseEvent
 import com.kenkwok.architect.example.saga.TicketPurchaseState
 import org.apache.avro.Schema

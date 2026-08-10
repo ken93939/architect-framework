@@ -6,6 +6,7 @@ All notable changes to this project are documented here. The project currently u
 
 ### Changed
 
+- Reorganized `architect-core` public contracts into capability packages and the Spring starter into capability-focused implementation packages, with mirrored tests and explicit multi-package JPA scanning. This is a pre-release source-compatibility change: imports from the former flat `com.kenkwok.architect.core` and `com.kenkwok.architect.starter` packages must be updated.
 - Audited documentation against the implementation, clarified concurrent-relay ordering, transport-security ownership, Schema Registry boundaries, and current single-key rotation limitations.
 - Added a complete starter and ticketing-example configuration reference plus concrete metrics, rollout, retention, and quarantine-topic guidance.
 - Replaced runtime `JdbcTemplate` SQL with Spring Data JPA entities and repositories across outbox, inbox, idempotency, saga, external-operation, reconciliation, maintenance, and ticketing persistence.
