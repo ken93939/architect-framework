@@ -32,8 +32,9 @@ class JpaOutboxStore(
 		destination: String,
 		event: EventEnvelope,
 	) {
-		require(destination.isNotBlank()) { "destination must not be blank" }
+		require(destination.isNotBlank() && destination.length <= 249) { "destination must contain 1 to 249 characters" }
 		val signed = signer?.sign(event.copy(signature = null)) ?: event
+		val now = Instant.now()
 		repository.save(
 			OutboxEntity(
 				id = signed.eventId,
@@ -43,8 +44,8 @@ class JpaOutboxStore(
 				aggregateVersion = signed.aggregateVersion,
 				eventType = signed.eventType,
 				payload = codec.encode(signed),
-				availableAt = signed.occurredAt,
-				createdAt = Instant.now(),
+				availableAt = now,
+				createdAt = now,
 			),
 		)
 	}
@@ -53,6 +54,8 @@ class JpaOutboxStore(
 		batchSize: Int,
 		leaseDuration: Duration,
 	): List<ClaimedOutboxMessage> {
+		require(batchSize > 0) { "batchSize must be positive" }
+		require(!leaseDuration.isZero && !leaseDuration.isNegative) { "leaseDuration must be positive" }
 		val now = Instant.now()
 		val token = UUID.randomUUID()
 		return repository
@@ -61,7 +64,18 @@ class JpaOutboxStore(
 				OutboxStatus.IN_FLIGHT,
 				now,
 				PageRequest.of(0, batchSize),
-			).map { entity ->
+			).mapNotNull { entity ->
+				val event =
+					try {
+						codec.decode(entity.payload)
+					} catch (error: Exception) {
+						// One damaged record must not roll back every healthy row in the batch.
+						entity.status = OutboxStatus.QUARANTINED
+						entity.leaseToken = null
+						entity.leaseUntil = null
+						entity.lastError = "Stored event cannot be decoded: ${error.javaClass.simpleName}"
+						return@mapNotNull null
+					}
 				entity.status = OutboxStatus.IN_FLIGHT
 				entity.leaseToken = token
 				entity.leaseUntil = now.plus(leaseDuration)
@@ -70,16 +84,28 @@ class JpaOutboxStore(
 					entity.id,
 					entity.destination,
 					entity.partitionKey,
-					codec.decode(entity.payload),
+					event,
 					entity.attempts,
 					token,
 				)
 			}
 	}
 
+	fun renewLease(
+		message: ClaimedOutboxMessage,
+		leaseDuration: Duration,
+	): Boolean {
+		val entity = repository.findLocked(message.id) ?: return false
+		if (entity.status != OutboxStatus.IN_FLIGHT || entity.leaseToken != message.leaseToken) return false
+		entity.leaseUntil = Instant.now().plus(leaseDuration)
+		return true
+	}
+
 	fun markPublished(message: ClaimedOutboxMessage) {
-		val entity = repository.findById(message.id).orElseThrow { IllegalStateException("Outbox ${message.id} disappeared") }
-		check(entity.leaseToken == message.leaseToken) { "Outbox lease was lost for ${message.id}" }
+		val entity = repository.findLocked(message.id) ?: throw IllegalStateException("Outbox ${message.id} disappeared")
+		check(entity.status == OutboxStatus.IN_FLIGHT && entity.leaseToken == message.leaseToken) {
+			"Outbox lease was lost for ${message.id}"
+		}
 		entity.status = OutboxStatus.PUBLISHED
 		entity.publishedAt = Instant.now()
 		entity.leaseToken = null
@@ -91,8 +117,8 @@ class JpaOutboxStore(
 		error: Throwable,
 		maxAttempts: Int,
 	) {
-		val entity = repository.findById(message.id).orElse(null) ?: return
-		if (entity.leaseToken != message.leaseToken) return
+		val entity = repository.findLocked(message.id) ?: return
+		if (entity.status != OutboxStatus.IN_FLIGHT || entity.leaseToken != message.leaseToken) return
 		val delaySeconds = minOf(300L, 1L shl minOf(8, message.attempts))
 		entity.status = if (message.attempts >= maxAttempts) OutboxStatus.QUARANTINED else OutboxStatus.RETRY
 		entity.availableAt = Instant.now().plusSeconds(delaySeconds)

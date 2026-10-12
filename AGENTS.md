@@ -51,7 +51,7 @@ Organize framework code by business capability before technical layer. A capabil
 
 Keep `architect-core` backward compatible. Treat changes to event envelopes, saga DSL types, external-operation contracts, public exceptions, and database schema as public API changes. Document compatibility impact and add migration guidance.
 
-Use UTC `Instant`, UUID event/correlation IDs, bounded error text, and deterministic request fingerprints. Do not introduce global event ordering assumptions. Database workers must use leases or row locks that recover safely after a pod crash.
+Use UTC `Instant`, UUID event/correlation IDs, bounded error text, and length-prefixed or canonical-serialization request fingerprints. Never concatenate untrusted fields with a delimiter for signatures or fingerprints. Do not introduce global event ordering assumptions. Database workers must use leases or row locks that recover safely after a pod crash. A stale owner must lock and revalidate its lease token and status before updating a row, and batch workers must renew queued leases before side effects.
 
 Runtime persistence uses Spring Data JPA entities and repositories. Do not introduce `JdbcTemplate`, native SQL, or direct connection handling into application/runtime code. JPQL is acceptable for lock-aware repository queries that cannot be expressed safely as derived methods. Keep PostgreSQL DDL in Flyway, keep Hibernate schema generation disabled outside tests, and ensure entity mappings remain compatible with the migrations.
 
@@ -80,6 +80,8 @@ The current signing and data-protection implementations each load one active key
 Never commit secrets, certificates, tokens, raw production payloads, or machine-specific settings. Never log sensitive request/response bodies. Business events must not contain credentials, payment data, or unrestricted PII. New persisted sensitive fields must use `SensitiveDataProtector` with a purpose string that prevents ciphertext swapping.
 
 Do not silently skip invalid signatures, deserialization failures, poison messages, exhausted retries, or irreconcilable external state. Quarantine or create a durable reconciliation case with enough nonsensitive metadata for an operator.
+
+When `consumer.signature-required` is true, startup must fail unless an `EventSigner` exists. External-operation idempotency must compare the original request bytes before returning an existing operation ID. Saga events must retain the saga's correlation ID. Preserve these checks in custom implementations and tests.
 
 ## Documentation and Pull Requests
 

@@ -19,4 +19,19 @@ class EventEnvelopeTests {
 			)
 		}
 	}
+
+	@Test
+	fun `rejects metadata that cannot fit persistence contracts`() {
+		assertFailsWith<IllegalArgumentException> {
+			EventEnvelope(
+				eventType = "x".repeat(501),
+				schemaVersion = 1,
+				aggregateId = "ticket-1",
+				aggregateVersion = 1,
+				producer = "test",
+				correlationId = UUID.randomUUID(),
+				payload = byteArrayOf(),
+			)
+		}
+	}
 }

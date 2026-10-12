@@ -54,9 +54,17 @@ The starter explicitly lists entity and repository base classes in autoconfigura
 
 ## Consistency model
 
+For a plain-language explanation of these boundaries, see [Start here](getting-started.md). For implementation gaps and compatibility notes, see the [reliability review](reliability-review.md).
+
+New inbox and outbox entities use explicit insert semantics rather than JPA merge. This lets primary-key constraints arbitrate concurrent receipts and prevents an event ID from replacing a committed event. Undecodable stored outbox rows are quarantined individually during claiming.
+
+An external operation reclaimed from an expired in-progress lease starts with status lookup. Outcome and any required review case share a local transaction. Terminal rejection and retry exhaustion also create cases. Successful Kafka quarantine publication is required before recovery completes.
+
+Saga deadline definitions can specify a destination state. Timeout commands, state changes, and any next deadline commit together. The original command-only overload remains available. Transition and deadline actions reject emitted events with a different correlation ID.
+
 The framework uses local ACID transactions plus asynchronous convergence. XA/2PC is excluded because Kafka and arbitrary external HTTP APIs cannot provide a shared, dependable atomic transaction. Delivery is at least once and business effects are made idempotent.
 
-The outbox relay claims rows through a pessimistic JPA write lock with the PostgreSQL skip-locked timeout hint and a lease. It waits for Kafka acknowledgement before marking a row published. If a pod stops between those actions, the lease expires and another pod republishes the same event ID. Consumers atomically insert `(consumer_name, event_id)` before applying database changes, so that duplicate is harmless.
+The outbox relay claims rows through a pessimistic JPA write lock with the PostgreSQL skip-locked timeout hint and a lease. Before publishing each queued batch item, it locks the row and renews the lease; completion also locks and revalidates the status and token so a stale owner cannot overwrite a newer claim. It waits for Kafka acknowledgement before marking a row published. If a pod stops between those actions, the lease expires and another pod republishes the same event ID. Consumers atomically insert `(consumer_name, event_id)` before applying database changes, so that duplicate is harmless.
 
 Aggregate IDs are Kafka keys, which preserves Kafka partition append order after publication. Claiming is concurrent across relay replicas, however, and does not serialize rows by aggregate. Consequently, the framework does not promise that database commit order becomes Kafka append order. Consumers use `aggregateVersion` to detect stale or out-of-order events; a system requiring strict publication order must add aggregate-aware serialization or constrain publishing concurrency and certify it under failure.
 
@@ -123,7 +131,7 @@ sequenceDiagram
 
 ## External systems
 
-External operations use the same principle: persist intent, invoke outside the transaction with a stable idempotency key, then persist the outcome. Network ambiguity triggers status lookup. Unresolved ambiguity creates a durable reconciliation case rather than a blind retry.
+External operations use the same principle: persist intent, invoke outside the transaction with a stable idempotency key, then persist the outcome. Reusing an operation type/key for different request bytes is rejected. Queued claims are renewed before invocation, and completion locks and validates ownership. Network ambiguity triggers status lookup. Unresolved ambiguity creates a durable reconciliation case rather than a blind retry.
 
 ```mermaid
 stateDiagram-v2
@@ -172,7 +180,7 @@ The framework envelope is Avro and carries event, aggregate, causation, correlat
 
 The starter provides HMAC verification and AES-256-GCM protection for persisted framework values; it does not configure application transport or API security. Deployments must authenticate workloads with mTLS, validate OAuth2 issuer, audience, expiry, and scopes, and give Kafka and Schema Registry distinct least-privilege principals. The ticketing example configures resource-server issuer validation and the `ticket.write` scope, but it does not add an audience validator.
 
-HMAC signatures detect payload or metadata tampering after publication. The current signer and data protector each accept one configured key ID, so rolling verification/decryption across old and new keys is not yet supported. Key material must remain recoverable for at least as long as signed messages can be replayed and protected rows are retained. Logs contain IDs and fingerprints, never raw secrets or sensitive payloads.
+HMAC signatures detect payload or metadata tampering after publication. Signature strings include a format version and key ID, and the MAC input uses length-prefixed fields so attacker-controlled delimiters cannot create ambiguous metadata. The current signer and data protector each accept one configured key ID, so rolling verification/decryption across old and new keys is not yet supported. Key material must remain recoverable for at least as long as signed messages can be replayed and protected rows are retained. Logs contain IDs and fingerprints, never raw secrets or sensitive payloads.
 
 ## Explicit non-guarantees
 

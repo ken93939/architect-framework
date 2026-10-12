@@ -10,7 +10,14 @@ class ChoreographedSagaDefinition<S : Any> internal constructor(
 	val initialState: S,
 	val transitions: List<SagaTransition<S>>,
 	val deadlines: List<SagaDeadline<S>>,
+	private val deadlineTransitions: Map<S, S> = emptyMap(),
 ) {
+	fun stateAfterDeadline(state: String): String? =
+		deadlineTransitions.entries
+			.singleOrNull { it.key.toString() == state }
+			?.value
+			?.toString()
+
 	fun fireDeadline(
 		state: String,
 		context: SagaActionContext,

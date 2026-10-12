@@ -40,15 +40,23 @@ class SagaDeadlineWorker(
 						override fun emit(
 							destination: String,
 							event: EventEnvelope,
-						) = publisher.publish(destination, event)
+						) {
+							require(event.correlationId == correlationId) { "Emitted event must retain the saga correlation ID" }
+							publisher.publish(destination, event)
+						}
 
 						override fun requestCompensation(
 							destination: String,
 							event: EventEnvelope,
-						) = publisher.publish(destination, event)
+						) = emit(destination, event)
 					}
 				if (definition.fireDeadline(saga.state, context)) {
-					saga.deadlineAt = null
+					val nextState = definition.stateAfterDeadline(saga.state)
+					if (nextState != null) saga.state = nextState
+					saga.deadlineAt =
+						nextState?.let { state ->
+							definition.deadlines.firstOrNull { it.state.toString() == state }?.let { Instant.now().plus(it.after) }
+						}
 					saga.updatedAt = Instant.now()
 					meters.counter("architect.saga.deadline", "saga", saga.id.sagaName).increment()
 				}

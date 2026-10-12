@@ -14,6 +14,7 @@ class ChoreographedSagaBuilder<S : Any>(
 ) {
 	private val transitions = mutableListOf<SagaTransition<S>>()
 	private val deadlines = mutableListOf<SagaDeadline<S>>()
+	private val deadlineTransitions = mutableMapOf<S, S>()
 
 	inline fun <reified E : Any> on(
 		from: S,
@@ -41,12 +42,32 @@ class ChoreographedSagaBuilder<S : Any>(
 		action: (SagaActionContext) -> Unit,
 	) {
 		require(!after.isNegative && !after.isZero) { "Saga deadline must be positive" }
+		require(deadlines.none { it.state == state }) { "Duplicate saga deadline for state $state" }
 		deadlines += SagaDeadline(state, after, action)
 	}
 
 	fun build(): ChoreographedSagaDefinition<S> {
+		require(name.isNotBlank() && name.length <= 300) { "Saga name must contain 1 to 300 characters" }
 		require(transitions.isNotEmpty()) { "Saga $name must define at least one transition" }
-		return ChoreographedSagaDefinition(name, initialState, transitions.toList(), deadlines.toList())
+		val states =
+			listOf(initialState) + transitions.flatMap { listOf(it.from, it.to) } + deadlines.map { it.state } + deadlineTransitions.values
+		require(states.all { it.toString().isNotBlank() && it.toString().length <= 200 }) {
+			"Saga state names must contain 1 to 200 characters"
+		}
+		val reachableDeadlineStates = transitions.mapTo(mutableSetOf(initialState)) { it.to } + deadlineTransitions.values
+		require(deadlines.all { it.state in reachableDeadlineStates }) { "Saga deadline targets an unreachable state" }
+		return ChoreographedSagaDefinition(name, initialState, transitions.toList(), deadlines.toList(), deadlineTransitions.toMap())
+	}
+
+	/** Moves to [to] atomically with timeout commands, preventing late success from resuming the old state. */
+	fun deadline(
+		state: S,
+		after: Duration,
+		to: S,
+		action: (SagaActionContext) -> Unit,
+	) {
+		deadline(state, after, action)
+		deadlineTransitions[state] = to
 	}
 }
 

@@ -12,6 +12,10 @@ import java.util.UUID
 
 interface OutboxJpaRepository : JpaRepository<OutboxEntity, UUID> {
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
+	@Query("select o from OutboxEntity o where o.id = :id")
+	fun findLocked(id: UUID): OutboxEntity?
+
+	@Lock(LockModeType.PESSIMISTIC_WRITE)
 	@QueryHints(QueryHint(name = "jakarta.persistence.lock.timeout", value = "-2"))
 	@Query(
 		"""select o from OutboxEntity o where

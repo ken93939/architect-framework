@@ -15,6 +15,7 @@ All properties use the `architect.reliability` prefix.
 | `relay.lease-duration` | `30s` | Claim recovery window after a worker stops |
 | `relay.publish-timeout` | `10s` | Maximum wait for Kafka acknowledgement |
 | `relay.max-attempts` | `20` | Attempts before an outbox row is quarantined |
+| `consumer.signature-required` | `true` | Fails startup unless an `EventSigner` is available and rejects unverifiable events |
 | `consumer.retry-interval` | `1s` | Delay between listener retries |
 | `consumer.max-retries` | `8` | Retry count before publishing to the quarantine topic |
 | `idempotency.lease-duration` | `5m` | Time before an abandoned in-progress request can be taken over |
@@ -38,9 +39,9 @@ All properties use the `architect.reliability` prefix.
 | `data-protection.key-id` | empty | Required nonblank identifier when protection is enabled |
 | `data-protection.key-base64` | empty | Required Base64 encoding of exactly 32 key bytes |
 
-`consumer.signature-required` currently exists in the properties model but is not a separate enforcement switch. Signature verification occurs whenever an `EventSigner` bean exists; disabling signing removes both signing and verification. Production deployments must leave signing enabled.
+Signature verification occurs whenever an `EventSigner` bean exists. When `consumer.signature-required` is `true`, startup fails if signing is disabled and no custom signer is provided. Tests that deliberately disable signing must also explicitly disable this requirement; production deployments should leave both enabled.
 
-Choose leases longer than the normal operation latency and shorter than the maximum acceptable recovery time. Choose retention from replay, audit, and data-recovery requirements; in particular, `maintenance.inbox-retention` must exceed the maximum Kafka replay window.
+The relay lease must exceed one publish timeout; queued outbox and external-operation leases are renewed immediately before their side effect. External adapters must still configure their own invocation and lookup timeouts below the external-operation lease. Idempotency response retention must exceed the ownership lease. Choose retention from replay, audit, and data-recovery requirements; in particular, `maintenance.inbox-retention` must exceed the maximum Kafka replay window.
 
 ## Ticketing example environment
 
@@ -82,7 +83,11 @@ The test profile disables scheduled workers, signing, and data protection to kee
 
 ## Autoconfiguration boundaries
 
-The starter activates only when JPA's `EntityManagerFactory` and a `PlatformTransactionManager` are present. The relay and default Kafka error handler additionally require a `KafkaTemplate`. Applications may replace the default `EventEnvelopeCodec`, `EventSigner`, `SensitiveDataProtector`, or Kafka `CommonErrorHandler` with beans that meet their platform requirements.
+The default Kafka recoverer requires successful quarantine publication before completing recovery. This adds no property: applications supplying their own `CommonErrorHandler` must preserve that behavior. External retry exhaustion, ambiguous outcomes, and definitive rejection create durable review cases; reclaimed in-progress operations use status lookup first.
+
+Saga timeout state changes use the DSL overload `deadline(state, after, to)`, not a configuration property. The original overload retains its command-only behavior. See [review notes](reliability-review.md) for compatibility and rollout details.
+
+The starter activates only when JPA's `EntityManagerFactory` and a `PlatformTransactionManager` are present. The relay and default Kafka error handler additionally require a `KafkaTemplate`. A fallback in-memory Micrometer registry is created only when the application has none. Applications may replace the default `EventEnvelopeCodec`, `EventSigner`, `SensitiveDataProtector`, or Kafka `CommonErrorHandler` with beans that meet their platform requirements.
 
 The starter does not provide HTTP security, OAuth2 audience validation, TLS certificate management, Kafka/Schema Registry provisioning, Schema Registry wire framing, distributed tracing export, dashboards, or alert rules. These are application/platform responsibilities and must be included in production certification.
 

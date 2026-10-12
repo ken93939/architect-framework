@@ -33,6 +33,17 @@ class OutboxRelay(
 	}
 
 	private fun publish(message: ClaimedOutboxMessage) {
+		val leaseRenewed =
+			runCatching {
+				transactions.execute { store.renewLease(message, properties.relay.leaseDuration) } == true
+			}.getOrElse { error ->
+				logger.warn("Outbox lease renewal failed id={} destination={}", message.id, message.destination, error)
+				return
+			}
+		if (!leaseRenewed) {
+			logger.info("Skipping outbox message after lease loss id={} destination={}", message.id, message.destination)
+			return
+		}
 		runCatching {
 			kafka
 				.send(message.destination, message.partitionKey, codec.encode(message.event))

@@ -6,6 +6,14 @@ All notable changes to this project are documented here. The project currently u
 
 ### Changed
 
+- Require insert semantics for new inbox/outbox entities, isolate undecodable stored outbox records, and require successful Kafka quarantine publication before completing recovery.
+- Look up reclaimed external operations before invocation and commit outcome/review cases together, including retry exhaustion and definitive rejection.
+- Bound external review labels and align external-operation/review entity field lengths with the existing Flyway schema.
+- Enforce correlation IDs on saga emissions and add a source-compatible deadline overload with a destination state. The ticketing example moves into compensation on timeout and rejects unapplied transitions.
+- Add a plain-language learning guide and a reliability review with explicit application responsibilities, compatibility notes, and production-certification limits. No schema migration, event format, or property-default changes; recompile consumers of changed starter implementation types.
+
+- Hardened reliability invariants after an implementation audit: signature requirements now fail closed, HMAC input is versioned and length-prefixed, queued worker leases are renewed, stale completions lock and revalidate ownership, external-operation keys reject payload changes, idempotency retention must exceed its lease, and saga correlation IDs cannot change mid-workflow.
+- Added fail-fast bounds for worker configuration and persisted metadata, overridable cryptography beans, a fallback Micrometer registry, isolated batch failures, explicit idempotency HTTP errors, and collision-safe ticket request fingerprints.
 - Reorganized `architect-core` public contracts into capability packages and the Spring starter into capability-focused implementation packages, with mirrored tests and explicit multi-package JPA scanning. This is a pre-release source-compatibility change: imports from the former flat `com.kenkwok.architect.core` and `com.kenkwok.architect.starter` packages must be updated.
 - Audited documentation against the implementation, clarified concurrent-relay ordering, transport-security ownership, Schema Registry boundaries, and current single-key rotation limitations.
 - Added a complete starter and ticketing-example configuration reference plus concrete metrics, rollout, retention, and quarantine-topic guidance.
@@ -31,6 +39,7 @@ All notable changes to this project are documented here. The project currently u
 
 ### Verification
 
+- Added regression tests for inbox rollback, unsigned startup, future event timestamps, stale leases, idempotency failure recovery/retention, external request conflicts, saga correlation, canonical-signature collisions, configuration bounds, and request-fingerprint boundaries.
 - Added tests for transaction commit/rollback atomicity, Avro round trips and compatibility, signature tampering, data-protection purpose isolation, saga validation, and starter autoconfiguration.
 - Verified with `./gradlew clean build` on Java 21.
 

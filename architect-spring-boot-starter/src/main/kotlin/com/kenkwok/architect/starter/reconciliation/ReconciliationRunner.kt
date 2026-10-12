@@ -16,7 +16,11 @@ class ReconciliationRunner(
 	private val cases: JpaReconciliationCaseStore,
 ) {
 	@Scheduled(fixedDelayString = "\${architect.reliability.reconciliation.fixed-delay:1m}")
-	fun reconcile() = reconcilers.forEach(::runSafely)
+	fun reconcile() =
+		reconcilers.forEach { reconciler ->
+			runCatching { runSafely(reconciler) }
+				.onFailure { logger.error("Reconciler {} failed while discovering candidates", reconciler.name, it) }
+		}
 
 	@Suppress("UNCHECKED_CAST")
 	private fun runSafely(untyped: Reconciler<*>) {

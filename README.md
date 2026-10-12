@@ -2,6 +2,10 @@
 
 Architect Framework is a Kotlin/Spring Boot foundation for business operations that update PostgreSQL, publish Kafka events, and call external systems. It provides durable eventual consistency; it does **not** claim that unrelated systems participate in one distributed transaction.
 
+In everyday terms: save a business change and its next steps together, then let workers deliver those steps. Saved IDs and receipts let processing resume safely after crashes or repeated requests.
+
+New to these patterns? Start with the [plain-language guide](docs/getting-started.md). The [reliability review](docs/reliability-review.md) explains corrected gaps, compatibility, and remaining limits.
+
 ## Guarantees
 
 For framework-compliant handlers:
@@ -10,6 +14,7 @@ For framework-compliant handlers:
 - Kafka publication is at least once. A producer crash can cause a duplicate but cannot silently lose a committed event.
 - Inbox insertion and database-backed consumer side effects commit atomically, producing one committed business effect per consumer/event ID. External calls must first be represented as durable operation intents.
 - API and external-operation idempotency keys cannot be reused with a different request.
+- Required event signatures fail closed when no verifier is configured, and signatures use versioned, length-prefixed canonical metadata.
 - External calls are executed from durable intents, queried after ambiguous outcomes, and escalated when they cannot be resolved safely.
 - Saga state, emitted events, compensations, and deadlines are durable local transactions.
 
@@ -54,11 +59,11 @@ The example is intentionally fail-closed and does not start from a bare checkout
 
 ```shell
 ./gradlew test
-./gradlew build
+./gradlew clean build
 ./gradlew ktlintCheck
 ```
 
-Tests cover Avro envelope round trips, signature tampering, saga-definition validation, and atomic rollback/commit of domain and outbox state. Production certification should additionally run the fault scenarios in `docs/operations.md` against real PostgreSQL and Kafka containers.
+Tests cover transaction and inbox rollback, duplicate consumption, idempotency recovery/conflicts, stale lease ownership, outbox availability, signature tampering/canonicalization, external-operation request conflicts, saga correlation/deadline validation, Avro compatibility, and autoconfiguration. Production certification should additionally run the fault scenarios in `docs/operations.md` against real PostgreSQL and Kafka containers.
 
 ## Further documentation
 

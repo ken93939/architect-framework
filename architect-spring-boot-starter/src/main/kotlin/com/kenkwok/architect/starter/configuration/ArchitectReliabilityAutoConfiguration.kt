@@ -37,6 +37,7 @@ import com.kenkwok.architect.starter.security.EventSigner
 import com.kenkwok.architect.starter.security.HmacSha256EventSigner
 import com.kenkwok.architect.starter.security.SensitiveDataProtector
 import io.micrometer.core.instrument.MeterRegistry
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import jakarta.persistence.EntityManagerFactory
 import org.apache.kafka.common.TopicPartition
 import org.springframework.boot.autoconfigure.AutoConfiguration
@@ -91,10 +92,15 @@ import org.springframework.util.backoff.FixedBackOff
 @ConditionalOnBean(EntityManagerFactory::class, PlatformTransactionManager::class)
 class ArchitectReliabilityAutoConfiguration {
 	@Bean
+	@ConditionalOnMissingBean(MeterRegistry::class)
+	fun architectMeterRegistry(): MeterRegistry = SimpleMeterRegistry()
+
+	@Bean
 	@ConditionalOnMissingBean
 	fun eventEnvelopeCodec(): EventEnvelopeCodec = AvroEventEnvelopeCodec()
 
 	@Bean
+	@ConditionalOnMissingBean(EventSigner::class)
 	@ConditionalOnProperty(prefix = "architect.reliability.signing", name = ["enabled"], havingValue = "true", matchIfMissing = true)
 	fun eventSigner(properties: ArchitectProperties): EventSigner {
 		require(properties.signing.keyId.isNotBlank()) { "architect.reliability.signing.key-id is required" }
@@ -103,6 +109,7 @@ class ArchitectReliabilityAutoConfiguration {
 	}
 
 	@Bean
+	@ConditionalOnMissingBean(SensitiveDataProtector::class)
 	@ConditionalOnProperty(prefix = "architect.reliability.data-protection", name = ["enabled"], havingValue = "true", matchIfMissing = true)
 	fun sensitiveDataProtector(properties: ArchitectProperties): SensitiveDataProtector =
 		AesGcmSensitiveDataProtector(properties.dataProtection.keyBase64, properties.dataProtection.keyId)
@@ -126,7 +133,19 @@ class ArchitectReliabilityAutoConfiguration {
 		transactionManager: PlatformTransactionManager,
 		signer: EventSigner?,
 		meters: MeterRegistry,
-	) = ReliableConsumerExecutor(repository, TransactionTemplate(transactionManager), signer, meters)
+		properties: ArchitectProperties,
+	): ReliableConsumerExecutor {
+		require(!properties.consumer.signatureRequired || signer != null) {
+			"Event signatures are required but no EventSigner bean is configured"
+		}
+		return ReliableConsumerExecutor(
+			repository,
+			TransactionTemplate(transactionManager),
+			signer,
+			properties.consumer.signatureRequired,
+			meters,
+		)
+	}
 
 	@Bean
 	fun reliableKafkaDispatcher(
@@ -179,7 +198,7 @@ class ArchitectReliabilityAutoConfiguration {
 		repository,
 		TransactionTemplate(transactionManager),
 		store,
-		definitions.associateBy { it.name },
+		definitions.associateUniqueBy("saga definition") { it.name },
 		meters,
 	)
 
@@ -205,7 +224,7 @@ class ArchitectReliabilityAutoConfiguration {
 		val recoverer =
 			DeadLetterPublishingRecoverer(kafka) { record, _ ->
 				TopicPartition("${record.topic()}-quarantine", record.partition())
-			}
+			}.apply { setFailIfSendResultIsError(true) }
 		return DefaultErrorHandler(
 			recoverer,
 			FixedBackOff(properties.consumer.retryInterval.toMillis(), properties.consumer.maxRetries),
@@ -228,7 +247,7 @@ class ArchitectReliabilityAutoConfiguration {
 		cases: JpaReconciliationCaseStore,
 	) = ExternalOperationWorker(
 		store,
-		adapters.associateBy { it.operationType },
+		adapters.associateUniqueBy("external-operation adapter") { it.operationType },
 		TransactionTemplate(transactionManager),
 		properties,
 		meters,
@@ -266,4 +285,13 @@ class ArchitectReliabilityAutoConfiguration {
 		properties,
 		meters,
 	)
+}
+
+private fun <T> List<T>.associateUniqueBy(
+	description: String,
+	key: (T) -> String,
+): Map<String, T> {
+	val duplicates = groupingBy(key).eachCount().filterValues { it > 1 }.keys
+	require(duplicates.isEmpty()) { "Duplicate $description names: ${duplicates.sorted().joinToString()}" }
+	return associateBy(key)
 }

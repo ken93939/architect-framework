@@ -12,10 +12,7 @@ import org.springframework.web.bind.annotation.RequestHeader
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RestController
 import tools.jackson.databind.ObjectMapper
-import java.nio.charset.StandardCharsets
-import java.security.MessageDigest
 import java.time.Duration
-import java.util.HexFormat
 import java.util.UUID
 
 @RestController
@@ -32,7 +29,7 @@ class TicketController(
 		@RequestBody request: ReserveTicketRequest,
 	): ResponseEntity<ByteArray> {
 		val correlationId = correlationHeader?.let(UUID::fromString) ?: UUID.randomUUID()
-		val fingerprint = sha256("${request.customerId}\u001f${request.seatId}")
+		val fingerprint = TicketReservationFingerprint.from(request)
 		val result =
 			idempotency.execute(idempotencyKey, fingerprint, Duration.ofHours(24)) {
 				val reservation = service.reserve(request, correlationId)
@@ -44,9 +41,4 @@ class TicketController(
 			.contentType(MediaType.parseMediaType(result.contentType))
 			.body(result.body)
 	}
-
-	private fun sha256(value: String): String =
-		HexFormat.of().formatHex(
-			MessageDigest.getInstance("SHA-256").digest(value.toByteArray(StandardCharsets.UTF_8)),
-		)
 }

@@ -33,8 +33,22 @@ Before adopting a framework release, run these scenarios with PostgreSQL, Kafka,
 8. Tamper with signed event metadata and payload; verify rejection and quarantine.
 9. Present expired tokens, incorrect OAuth audiences/scopes, invalid client certificates, and unauthorized Kafka principals; verify fail-closed behavior. Add an explicit audience validator before claiming this test passes—the example currently validates issuer and scope only.
 10. Attempt an incompatible Avro schema change; verify CI and Schema Registry reject it.
+11. Use a batch whose first item consumes most of the lease; verify later items renew ownership before publication/invocation and stale owners cannot finalize them.
+12. Reuse API and external-operation idempotency keys with delimiter-shaped and genuinely different payloads; verify conflicts and exactly one effect.
+13. Deliver an unsigned event while signatures are required, metadata crafted around field delimiters, and a saga event with a changed correlation ID; verify fail-closed rejection.
 
 ## Recovery rules
+
+Additional certification for the latest fixes:
+
+- Stop an external worker after the remote effect and before recording its outcome. After lease takeover, verify lookup occurs before invocation.
+- Fail review-case persistence and verify the external outcome rolls back too. Verify exhaustion and missing adapters create cases.
+- Deny quarantine-topic writes and verify the source record is not acknowledged as recovered.
+- Race an inbox receipt against a previously committed receipt and try to publish a different event with the same ID. Verify insertion conflicts and no replacement.
+- Race saga timeout against late success. Verify only the transition valid under the locked state applies, and compensation begins in its own state.
+- Inject one damaged outbox envelope alongside healthy rows. Verify the damaged row is quarantined and healthy work progresses.
+
+Monitor terminal external-operation rows as well as review cases. Case creation can duplicate across replicas and is not an execution lock. Review [remaining limits](reliability-review.md) before choosing replay, repair, or manual intervention.
 
 - Never edit outbox payloads or event IDs. Replay the original row or event.
 - Do not reset inbox records unless the corresponding business transaction is proven absent.

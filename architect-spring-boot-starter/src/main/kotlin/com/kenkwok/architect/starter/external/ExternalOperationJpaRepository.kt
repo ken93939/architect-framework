@@ -11,6 +11,10 @@ import java.time.Instant
 import java.util.UUID
 
 interface ExternalOperationJpaRepository : JpaRepository<ExternalOperationEntity, UUID> {
+	@Lock(LockModeType.PESSIMISTIC_WRITE)
+	@Query("select o from ExternalOperationEntity o where o.operationId = :id")
+	fun findLocked(id: UUID): ExternalOperationEntity?
+
 	fun findByOperationTypeAndIdempotencyKey(
 		operationType: String,
 		idempotencyKey: String,

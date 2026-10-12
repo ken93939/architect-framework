@@ -2,6 +2,7 @@ package com.kenkwok.architect.starter.external
 
 import com.kenkwok.architect.core.external.ExternalCallResult
 import com.kenkwok.architect.core.external.ExternalOperation
+import com.kenkwok.architect.core.external.ExternalOperationConflictException
 import com.kenkwok.architect.core.external.ExternalOperationScheduler
 import com.kenkwok.architect.core.external.ExternalOperationStatus
 import com.kenkwok.architect.starter.security.SensitiveDataProtector
@@ -13,6 +14,7 @@ import java.util.UUID
 data class ClaimedExternalOperation(
 	val operation: ExternalOperation,
 	val leaseToken: UUID,
+	val requiresLookup: Boolean = false,
 )
 
 /**
@@ -30,8 +32,20 @@ class JpaExternalOperationStore(
 		request: ByteArray,
 		correlationId: UUID,
 	): UUID {
+		require(operationType.isNotBlank() && operationType.length <= 300) { "operationType must contain 1 to 300 characters" }
+		require(idempotencyKey.isNotBlank() && idempotencyKey.length <= 200) {
+			"idempotencyKey must contain 1 to 200 characters"
+		}
 		val existing = repository.findByOperationTypeAndIdempotencyKey(operationType, idempotencyKey)
-		if (existing != null) return existing.operationId
+		if (existing != null) {
+			val existingRequest = existing.unprotectedRequest()
+			if (!existingRequest.contentEquals(request)) {
+				throw ExternalOperationConflictException(
+					"External-operation idempotency key was reused with a different request",
+				)
+			}
+			return existing.operationId
+		}
 		val id = UUID.randomUUID()
 		return repository
 			.saveAndFlush(
@@ -52,6 +66,8 @@ class JpaExternalOperationStore(
 		batchSize: Int,
 		leaseDuration: Duration,
 	): List<ClaimedExternalOperation> {
+		require(batchSize > 0) { "batchSize must be positive" }
+		require(!leaseDuration.isZero && !leaseDuration.isNegative) { "leaseDuration must be positive" }
 		val now = Instant.now()
 		val token = UUID.randomUUID()
 		return repository
@@ -61,23 +77,35 @@ class JpaExternalOperationStore(
 				now,
 				PageRequest.of(0, batchSize),
 			).map { entity ->
+				val requiresLookup = entity.status == ExternalStatus.IN_PROGRESS
 				entity.status = ExternalStatus.IN_PROGRESS
 				entity.attempts++
 				entity.leaseToken = token
 				entity.leaseUntil = now.plus(leaseDuration)
 				entity.updatedAt = now
-				ClaimedExternalOperation(entity.toOperation(), token)
+				ClaimedExternalOperation(entity.toOperation(), token, requiresLookup)
 			}
+	}
+
+	fun renewLease(
+		claimed: ClaimedExternalOperation,
+		leaseDuration: Duration,
+	): Boolean {
+		val entity = repository.findLocked(claimed.operation.operationId) ?: return false
+		if (entity.status != ExternalStatus.IN_PROGRESS || entity.leaseToken != claimed.leaseToken) return false
+		entity.leaseUntil = Instant.now().plus(leaseDuration)
+		entity.updatedAt = Instant.now()
+		return true
 	}
 
 	fun finish(
 		claimed: ClaimedExternalOperation,
 		result: ExternalCallResult,
 		maxAttempts: Int,
-	) {
+	): Boolean {
 		val operation = claimed.operation
-		val entity = repository.findById(operation.operationId).orElse(null) ?: return
-		if (entity.leaseToken != claimed.leaseToken) return
+		val entity = repository.findLocked(operation.operationId) ?: return false
+		if (entity.status != ExternalStatus.IN_PROGRESS || entity.leaseToken != claimed.leaseToken) return false
 		when (result) {
 			is ExternalCallResult.Succeeded -> {
 				entity.status = ExternalStatus.SUCCEEDED
@@ -102,6 +130,7 @@ class JpaExternalOperationStore(
 		entity.leaseToken = null
 		entity.leaseUntil = null
 		entity.updatedAt = Instant.now()
+		return true
 	}
 
 	private fun ExternalOperationEntity.toOperation() =
@@ -109,10 +138,13 @@ class JpaExternalOperationStore(
 			operationId = operationId,
 			operationType = operationType,
 			idempotencyKey = idempotencyKey,
-			request = protector?.unprotect("external:$operationType:$idempotencyKey", requestPayload) ?: requestPayload,
+			request = unprotectedRequest(),
 			status = ExternalOperationStatus.valueOf(status.name),
 			attempts = attempts,
 			nextAttemptAt = nextAttemptAt,
 			correlationId = correlationId,
 		)
+
+	private fun ExternalOperationEntity.unprotectedRequest(): ByteArray =
+		protector?.unprotect("external:$operationType:$idempotencyKey", requestPayload) ?: requestPayload
 }

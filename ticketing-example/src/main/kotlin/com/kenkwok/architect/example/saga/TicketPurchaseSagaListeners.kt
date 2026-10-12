@@ -48,13 +48,15 @@ class TicketPurchaseSagaListeners(
 		event: EventEnvelope,
 		eventClass: KClass<*>,
 	) {
-		executor.handle(
-			definition,
-			UUID.fromString(event.aggregateId),
-			eventClass,
-			event,
-			TicketPurchaseState::valueOf,
-		)
+		val applied =
+			executor.handle(
+				definition,
+				UUID.fromString(event.aggregateId),
+				eventClass,
+				event,
+				TicketPurchaseState::valueOf,
+			)
+		check(applied) { "Saga transition unavailable for event ${event.eventId}; retry or reconcile its order" }
 	}
 
 	companion object {

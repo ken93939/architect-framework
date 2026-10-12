@@ -30,27 +30,60 @@ class ExternalOperationWorker(
 					store.claim(properties.externalOperations.batchSize, properties.externalOperations.leaseDuration)
 				}.orEmpty()
 		operations.forEach { claimed ->
-			val operation = claimed.operation
-			val adapter = adapters[operation.operationType]
-			val result =
-				if (adapter == null) {
-					ExternalCallResult.Rejected("No adapter registered for ${operation.operationType}")
-				} else {
-					runCatching { adapter.invoke(operation) }
-						.getOrElse { ExternalCallResult.Ambiguous(it.message ?: it.javaClass.name) }
-				}
-			val resolved =
-				if (result is ExternalCallResult.Ambiguous && adapter != null) {
-					runCatching { adapter.lookup(operation) }.getOrElse { result }
-				} else {
-					result
-				}
-			transactions.executeWithoutResult { store.finish(claimed, resolved, properties.externalOperations.maxAttempts) }
-			meters.counter("architect.external.operation", "type", operation.operationType, "result", resolved.javaClass.simpleName).increment()
-			if (resolved is ExternalCallResult.Ambiguous) {
-				cases.open("external-operation:${operation.operationType}", operation.operationId, resolved.reason)
-				logger.warn("External operation {} requires reconciliation: {}", operation.operationId, resolved.reason)
+			runCatching { execute(claimed) }
+				.onFailure { logger.error("External-operation processing failed operation={}", claimed.operation.operationId, it) }
+		}
+	}
+
+	private fun execute(claimed: ClaimedExternalOperation) {
+		val operation = claimed.operation
+		val leaseRenewed =
+			runCatching {
+				transactions.execute {
+					store.renewLease(claimed, properties.externalOperations.leaseDuration)
+				} == true
+			}.getOrElse { error ->
+				logger.warn("External-operation lease renewal failed operation={}", operation.operationId, error)
+				return
 			}
+		if (!leaseRenewed) {
+			logger.info("Skipping external operation after lease loss operation={}", operation.operationId)
+			return
+		}
+		val adapter = adapters[operation.operationType]
+		val result =
+			if (adapter == null) {
+				ExternalCallResult.Rejected("No adapter registered for ${operation.operationType}")
+			} else {
+				runCatching {
+					// An expired lease means the previous call may have reached the remote system.
+					if (claimed.requiresLookup) adapter.lookup(operation) else adapter.invoke(operation)
+				}.getOrElse { ExternalCallResult.Ambiguous("External adapter failed: ${it.javaClass.simpleName}") }
+			}
+		val resolved =
+			if (result is ExternalCallResult.Ambiguous && adapter != null && !claimed.requiresLookup) {
+				runCatching { adapter.lookup(operation) }.getOrElse { result }
+			} else {
+				result
+			}
+		val recorded =
+			transactions.execute {
+				if (!store.finish(claimed, resolved, properties.externalOperations.maxAttempts)) return@execute false
+				val reason =
+					when {
+						resolved is ExternalCallResult.Ambiguous -> resolved.reason
+						resolved is ExternalCallResult.Rejected -> resolved.reason
+						resolved is ExternalCallResult.Retryable && operation.attempts >= properties.externalOperations.maxAttempts -> resolved.reason
+						else -> null
+					}
+				// The case and outcome must survive (or roll back) together.
+				if (reason != null) cases.open("external-operation:${operation.operationType}".take(300), operation.operationId, reason)
+				true
+			} == true
+		if (!recorded) return
+		meters.counter("architect.external.operation", "type", operation.operationType, "result", resolved.javaClass.simpleName).increment()
+		if (resolved is ExternalCallResult.Ambiguous) {
+			logger.warn("External operation {} requires reconciliation", operation.operationId)
 		}
 	}
 

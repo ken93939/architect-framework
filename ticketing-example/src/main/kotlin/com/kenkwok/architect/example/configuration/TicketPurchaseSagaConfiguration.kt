@@ -32,10 +32,10 @@ class TicketPurchaseSagaConfiguration {
 			}
 			on<TicketPurchaseEvent.TicketIssued>(TicketPurchaseState.AWAITING_TICKET, TicketPurchaseState.COMPLETED)
 			on<TicketPurchaseEvent.SeatReleased>(TicketPurchaseState.RELEASING_SEAT, TicketPurchaseState.FAILED)
-			deadline(TicketPurchaseState.AWAITING_PAYMENT, Duration.ofMinutes(5)) { context ->
+			deadline(TicketPurchaseState.AWAITING_PAYMENT, Duration.ofMinutes(5), TicketPurchaseState.RELEASING_SEAT) { context ->
 				context.requestCompensation("seat.commands.v1", context.command("seat.release-requested"))
 			}
-			deadline(TicketPurchaseState.AWAITING_TICKET, Duration.ofMinutes(2)) { context ->
+			deadline(TicketPurchaseState.AWAITING_TICKET, Duration.ofMinutes(2), TicketPurchaseState.RELEASING_SEAT) { context ->
 				context.requestCompensation("payment.commands.v1", context.command("payment.refund-requested"))
 				context.requestCompensation("seat.commands.v1", context.command("seat.release-requested"))
 			}

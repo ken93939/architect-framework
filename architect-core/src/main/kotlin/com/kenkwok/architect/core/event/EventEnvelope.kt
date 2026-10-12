@@ -20,11 +20,13 @@ data class EventEnvelope(
 	val signature: String? = null,
 ) {
 	init {
-		require(eventType.isNotBlank()) { "eventType must not be blank" }
+		require(eventType.isNotBlank() && eventType.length <= 500) { "eventType must contain 1 to 500 characters" }
 		require(schemaVersion > 0) { "schemaVersion must be positive" }
-		require(aggregateId.isNotBlank()) { "aggregateId must not be blank" }
+		require(aggregateId.isNotBlank() && aggregateId.length <= 500) { "aggregateId must contain 1 to 500 characters" }
 		require(aggregateVersion >= 0) { "aggregateVersion must not be negative" }
-		require(producer.isNotBlank()) { "producer must not be blank" }
+		require(producer.isNotBlank() && producer.length <= 500) { "producer must contain 1 to 500 characters" }
+		require(contentType.isNotBlank() && contentType.length <= 200) { "contentType must contain 1 to 200 characters" }
+		require(traceParent == null || traceParent.length <= 512) { "traceParent must not exceed 512 characters" }
 	}
 
 	override fun equals(other: Any?): Boolean =

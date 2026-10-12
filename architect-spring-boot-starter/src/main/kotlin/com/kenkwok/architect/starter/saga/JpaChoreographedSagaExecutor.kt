@@ -2,6 +2,7 @@ package com.kenkwok.architect.starter.saga
 
 import com.kenkwok.architect.core.event.EventEnvelope
 import com.kenkwok.architect.core.event.EventPublisher
+import com.kenkwok.architect.core.event.MessageRejectedException
 import com.kenkwok.architect.core.saga.ChoreographedSagaDefinition
 import com.kenkwok.architect.core.saga.SagaActionContext
 import org.springframework.transaction.support.TransactionTemplate
@@ -28,6 +29,11 @@ class JpaChoreographedSagaExecutor(
 	): Boolean =
 		transactions.execute {
 			val entity = lockOrCreate(definition, sagaId, event.correlationId)
+			if (entity.correlationId != event.correlationId) {
+				throw MessageRejectedException(
+					"Event ${event.eventId} correlation ID does not match saga ${definition.name}/$sagaId",
+				)
+			}
 			val state = stateParser(entity.state)
 			val transition =
 				definition.transitions.singleOrNull { it.eventType == eventClass && it.from == state }
@@ -56,6 +62,7 @@ class JpaChoreographedSagaExecutor(
 				id = id,
 				correlationId = correlationId,
 				state = definition.initialState.toString(),
+				deadlineAt = definition.deadlines.firstOrNull { it.state == definition.initialState }?.let { Instant.now().plus(it.after) },
 				createdAt = Instant.now(),
 				updatedAt = Instant.now(),
 			),
@@ -72,11 +79,14 @@ class JpaChoreographedSagaExecutor(
 		override fun emit(
 			destination: String,
 			event: EventEnvelope,
-		) = publisher.publish(destination, event)
+		) {
+			require(event.correlationId == correlationId) { "Emitted event must retain the saga correlation ID" }
+			publisher.publish(destination, event)
+		}
 
 		override fun requestCompensation(
 			destination: String,
 			event: EventEnvelope,
-		) = publisher.publish(destination, event)
+		) = emit(destination, event)
 	}
 }

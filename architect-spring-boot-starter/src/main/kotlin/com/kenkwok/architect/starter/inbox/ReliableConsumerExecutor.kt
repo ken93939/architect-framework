@@ -1,6 +1,7 @@
 package com.kenkwok.architect.starter.inbox
 
 import com.kenkwok.architect.core.event.EventEnvelope
+import com.kenkwok.architect.core.event.MessageRejectedException
 import com.kenkwok.architect.core.event.ReliableEventHandler
 import com.kenkwok.architect.starter.security.EventSigner
 import io.micrometer.core.instrument.MeterRegistry
@@ -16,6 +17,7 @@ class ReliableConsumerExecutor(
 	private val repository: InboxJpaRepository,
 	private val transactions: TransactionTemplate,
 	private val signer: EventSigner?,
+	private val signatureRequired: Boolean,
 	private val meters: MeterRegistry,
 ) {
 	/** Handler side effects and inbox insertion participate in the same JPA transaction. */
@@ -24,7 +26,12 @@ class ReliableConsumerExecutor(
 		event: EventEnvelope,
 		handler: ReliableEventHandler,
 	): Boolean {
-		signer?.verify(event)
+		require(consumer.isNotBlank() && consumer.length <= 300) { "consumer must contain 1 to 300 characters" }
+		val verifier = signer
+		if (verifier == null && signatureRequired) {
+			throw MessageRejectedException("Event ${event.eventId} has no configured signature verifier")
+		}
+		verifier?.verify(event)
 		return transactions.execute {
 			val id = InboxId(consumer, event.eventId)
 			if (repository.existsById(id)) {

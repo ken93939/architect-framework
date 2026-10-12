@@ -29,8 +29,11 @@ class JpaIdempotencyExecutor(
 		retention: Duration,
 		operation: () -> IdempotentResult,
 	): IdempotentResult {
-		require(key.length in 8..200) { "Idempotency key must contain 8 to 200 characters" }
-		require(requestFingerprint.isNotBlank()) { "Request fingerprint must not be blank" }
+		require(key.isNotBlank() && key.length in 8..200) { "Idempotency key must contain 8 to 200 nonblank characters" }
+		require(requestFingerprint.isNotBlank() && requestFingerprint.length <= 200) {
+			"Request fingerprint must contain 1 to 200 characters"
+		}
+		require(retention > leaseDuration) { "Idempotency retention must exceed the ownership lease duration" }
 		return when (val claim = acquire(key, requestFingerprint, retention)) {
 			is Claim.Cached -> claim.result
 			is Claim.Owned -> executeOwned(key, claim.token, operation)
